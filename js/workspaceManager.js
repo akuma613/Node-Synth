@@ -114,15 +114,25 @@ function handleDocumentMouseMove(e) {
                 initialPrimaryNodeX: potentiallyDraggingNodeInstance.x,
                 initialPrimaryNodeY: potentiallyDraggingNodeInstance.y
             };
-            const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || []; // Use accessor
+            let currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || [];
+            if (!currentSelectedNodeIds.includes(potentiallyDraggingNodeInstance.id)) currentSelectedNodeIds = [potentiallyDraggingNodeInstance.id];
+            // Movement limits for the whole group, so it keeps its shape at the workspace edges.
+            activeDragData.minDx = -Infinity; activeDragData.maxDx = Infinity;
+            activeDragData.minDy = -Infinity; activeDragData.maxDy = Infinity;
+            activeDragData.nodeIds = [];
             currentSelectedNodeIds.forEach(id => {
                 const node = getAllNodes().find(n => n.id === id);
                 if (node) {
                     node.element.style.zIndex = 20;
+                    activeDragData.nodeIds.push(id);
                     activeDragData.dragOffsets.set(id, {
                         dx: node.x - activeDragData.initialPrimaryNodeX,
                         dy: node.y - activeDragData.initialPrimaryNodeY
                     });
+                    activeDragData.minDx = Math.max(activeDragData.minDx, -node.x);
+                    activeDragData.maxDx = Math.min(activeDragData.maxDx, workspace.offsetWidth - node.element.offsetWidth - node.x);
+                    activeDragData.minDy = Math.max(activeDragData.minDy, -node.y);
+                    activeDragData.maxDy = Math.min(activeDragData.maxDy, workspace.offsetHeight - node.element.offsetHeight - node.y);
                 }
             });
             document.body.classList.add('no-select');
@@ -135,24 +145,14 @@ function handleDocumentMouseMove(e) {
         const primaryDxWorkspace = dxScreen / scale;
         const primaryDyWorkspace = dyScreen / scale;
 
-        const primaryNodeNewX = activeDragData.initialPrimaryNodeX + primaryDxWorkspace;
-        const primaryNodeNewY = activeDragData.initialPrimaryNodeY + primaryDyWorkspace;
-        
-        const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || [];
-        currentSelectedNodeIds.forEach(id => {
-            const nodeInstance = getAllNodes().find(n => n.id === id);
+        // One delta for the whole selection, clamped so every node stays inside the workspace.
+        const dx = Math.max(activeDragData.minDx, Math.min(activeDragData.maxDx, primaryDxWorkspace));
+        const dy = Math.max(activeDragData.minDy, Math.min(activeDragData.maxDy, primaryDyWorkspace));
+        const primaryNodeNewX = activeDragData.initialPrimaryNodeX + dx;
+        const primaryNodeNewY = activeDragData.initialPrimaryNodeY + dy;
+        activeDragData.nodeIds.forEach(id => {
             const offset = activeDragData.dragOffsets.get(id);
-            if (nodeInstance && offset) {
-                let newX = primaryNodeNewX + offset.dx;
-                let newY = primaryNodeNewY + offset.dy;
-
-                const nodeWidth = nodeInstance.element.offsetWidth;
-                const nodeHeight = nodeInstance.element.offsetHeight;
-                newX = Math.max(0, Math.min(newX, workspace.offsetWidth - nodeWidth));
-                newY = Math.max(0, Math.min(newY, workspace.offsetHeight - nodeHeight));
-
-                updateMovedNode(id, newX, newY);
-            }
+            if (offset) updateMovedNode(id, primaryNodeNewX + offset.dx, primaryNodeNewY + offset.dy);
         });
     } else if (isPanning) {
         const dx = e.clientX - panStart.x;
@@ -167,9 +167,11 @@ function handleDocumentMouseMove(e) {
 function handleDocumentMouseUp(e) {
     finaliseConnection(e.target);
 
+    if (potentiallyDraggingNodeInstance) {
+        window.appModules.selectionManager.resolvePendingNodeClick(!!activeDragData);
+    }
     if (activeDragData) {
-        const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || [];
-        currentSelectedNodeIds.forEach(id => {
+        activeDragData.nodeIds.forEach(id => {
             const node = getAllNodes().find(n => n.id === id);
             if (node) node.element.style.zIndex = '';
         });

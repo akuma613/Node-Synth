@@ -88,6 +88,11 @@ onTransportReset(node) { ... },        // optional extra work on Reset (apply of
 Use `getSimTime()` from `transport.js` for "now" outside `onAnimate`. Integrate with `dt`
 (e.g. `phase += rate * dt`) rather than reading wall-clock time, so runs are reproducible.
 
+## Selecting and moving nodes
+Click a node to select it; Shift-, Ctrl- or Cmd-click adds/removes nodes; Ctrl/Cmd+A selects all.
+Drag any selected node to move the whole selection together (it keeps its shape at the workspace edge).
+A click without dragging on a node in the selection selects just that node.
+
 ## Wires
 Hover a wire to highlight it, click to select it (orange), then press Delete/Backspace to remove it.
 Escape or clicking elsewhere deselects. Dropping a wire onto an input that is already connected replaces the old

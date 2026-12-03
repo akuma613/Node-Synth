@@ -116,7 +116,7 @@ export class Node {
            }
            const selectionManager = window.appModules?.selectionManager;
            if (selectionManager?.updateSelectionOnNodeClick) {
-               selectionManager.updateSelectionOnNodeClick(this.id, e.shiftKey);
+               selectionManager.updateSelectionOnNodeClick(this.id, e.shiftKey || e.ctrlKey || e.metaKey);
            }
            const workspaceModule = window.appModules?.workspaceManager;
            if (workspaceModule?.setPotentiallyDraggingNode) {

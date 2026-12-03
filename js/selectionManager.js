@@ -6,14 +6,26 @@ import { lastMousePositionInWorkspace, getScale } from './workspaceManager.js';
 export let selectedNodeIds = [];
 let clipboardNodeData = [];
 
-export function updateSelectionOnNodeClick(nodeIdToUpdate, isShiftKey) {
+// Set when the user presses on a node that is already part of a multi-selection: the group is kept so
+// it can be dragged together; if the press ends without a drag it becomes a plain click on that node.
+let pendingSingleSelectId = null;
+
+/**
+ * Selection on mousedown on a node.
+ *   toggle (Shift / Ctrl / Cmd): add or remove the node.
+ *   plain press on an unselected node: select only it.
+ *   plain press on an already-selected node in a group: keep the group (to drag it together);
+ *     resolvePendingNodeClick(false) on mouseup without a drag then selects only that node.
+ */
+export function updateSelectionOnNodeClick(nodeIdToUpdate, isToggleKey) {
     const node = getAllNodes().find(n => n.id === nodeIdToUpdate);
     if (!node) return;
     clearConnectionSelection();
+    pendingSingleSelectId = null;
 
     const currentlySelected = selectedNodeIds.includes(nodeIdToUpdate);
 
-    if (isShiftKey) {
+    if (isToggleKey) {
         if (currentlySelected) {
             selectedNodeIds = selectedNodeIds.filter(id => id !== nodeIdToUpdate);
             node.element.classList.remove('selected');
@@ -21,13 +33,25 @@ export function updateSelectionOnNodeClick(nodeIdToUpdate, isShiftKey) {
             selectedNodeIds.push(nodeIdToUpdate);
             node.element.classList.add('selected');
         }
-    } else {
-        if (!currentlySelected || selectedNodeIds.length > 1) {
-            clearAllSelectionsExcept(nodeIdToUpdate);
-            selectedNodeIds = [nodeIdToUpdate];
-            node.element.classList.add('selected');
-        }
+    } else if (currentlySelected && selectedNodeIds.length > 1) {
+        pendingSingleSelectId = nodeIdToUpdate;
+    } else if (!currentlySelected) {
+        clearAllSelectionsExcept(nodeIdToUpdate);
+        selectedNodeIds = [nodeIdToUpdate];
+        node.element.classList.add('selected');
     }
+}
+
+/** Called on mouseup after a node press: a press that didn't turn into a drag selects only that node. */
+export function resolvePendingNodeClick(didDrag) {
+    const id = pendingSingleSelectId;
+    pendingSingleSelectId = null;
+    if (!id || didDrag) return;
+    const node = getAllNodes().find(n => n.id === id);
+    if (!node) return;
+    clearAllSelectionsExcept(id);
+    selectedNodeIds = [id];
+    node.element.classList.add('selected');
 }
 
 function clearAllSelectionsExcept(excludeNodeId = null) {
