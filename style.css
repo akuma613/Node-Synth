@@ -573,63 +573,40 @@ body.pill-dragging {
     height: 100px; /* Or desired height */
     box-sizing: border-box;
 }
-/* --- Transport bar (play / pause / reset / timeline) --- */
+/* --- Transport / timeline (Blender-style, docked at the bottom of the workspace) --- */
 #transport-bar {
     position: absolute;
-    left: 50%;
-    bottom: 14px;
-    transform: translateX(-50%);
-    width: min(820px, calc(100% - 40px));
+    left: 0; right: 0; bottom: 0;
     display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    background-color: rgba(39, 40, 34, 0.92);
-    border: 1px solid var(--monokai-comment);
-    border-radius: 10px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    flex-direction: column;
+    background-color: var(--monokai-comment-light);
+    border-top: 2px solid var(--monokai-bg);
+    box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.35);
     z-index: 50;
     cursor: default;
     font-size: 0.85em;
 }
+#transport-bar .tb-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 10px;
+}
+#transport-bar .tb-sep { width: 1px; height: 20px; background: var(--monokai-comment); margin: 0 4px; }
 #transport-bar button {
-    width: 34px; height: 30px;
+    min-width: 32px; height: 26px; padding: 0 6px;
     border: 1px solid var(--monokai-comment);
-    border-radius: 6px;
-    background: var(--monokai-comment-light);
+    border-radius: 5px;
+    background: var(--monokai-bg);
     color: var(--monokai-fg);
-    font-size: 15px;
-    cursor: pointer;
-    font-family: inherit;
-    flex-shrink: 0;
+    font-size: 12px; letter-spacing: -2px;
+    cursor: pointer; font-family: inherit;
 }
 #transport-bar button:hover { border-color: var(--monokai-blue); }
-#transport-bar #transport-play { color: var(--monokai-green); }
-#transport-bar #transport-play.playing { background: var(--monokai-green); color: var(--monokai-bg); }
-#transport-status {
-    width: 64px; text-align: center; font-weight: bold; letter-spacing: 0.05em; font-size: 0.85em;
-    color: var(--monokai-comment);
-}
-#transport-status[data-mode="playing"] { color: var(--monokai-green); }
-#transport-status[data-mode="paused"] { color: var(--monokai-orange); }
-#transport-time, #transport-length { font-variant-numeric: tabular-nums; flex-shrink: 0; }
-#transport-time { color: var(--monokai-yellow); }
-#transport-length { color: var(--monokai-comment); }
-#transport-scrub {
-    flex-grow: 1;
-    -webkit-appearance: none; appearance: none;
-    height: 6px; border-radius: 3px; outline: none; cursor: pointer;
-    background: linear-gradient(to right, var(--monokai-purple) var(--progress, 0%), var(--monokai-comment-light) var(--progress, 0%));
-}
-#transport-scrub:disabled { cursor: default; opacity: 0.5; }
-#transport-scrub::-webkit-slider-thumb {
-    -webkit-appearance: none; appearance: none;
-    width: 14px; height: 14px; border-radius: 50%;
-    background: var(--monokai-fg); border: 2px solid var(--monokai-purple);
-}
-#transport-scrub::-moz-range-thumb {
-    width: 12px; height: 12px; border-radius: 50%;
-    background: var(--monokai-fg); border: 2px solid var(--monokai-purple);
-}
-
-.build-tag { font-size: 0.7em; color: var(--monokai-comment); text-align: center; margin-top: 4px; }
+#transport-bar .tb-play { min-width: 44px; color: var(--monokai-green); font-size: 14px; letter-spacing: 0; }
+#transport-bar .tb-play.playing { background: var(--monokai-green); color: var(--monokai-bg); }
+#transport-bar .tb-status { width: 64px; text-align: center; font-weight: bold; letter-spacing: 0.05em; font-size: 0.85em; color: var(--monokai-comment); }
+#transport-bar .tb-status[data-mode="live"] { color: var(--monokai-green); }
+#transport-bar .tb-status[data-mode="replay"] { color: var(--monokai-blue); }
+#transport-bar .tb-status[data-mode="paused"] { color: var(--monokai-orange); }
+#transport-bar .tb-time { color: var(--monokai-yellow); font-variant-numeric: tabular-nums; font-size: 1.1em; }
+#transport-bar .tb-info { margin-left: auto; color: var(--monokai-comment); font-size: 0.85em; }
+#transport-bar .tb-timeline { display: block; width: 100%; height: 44px; cursor: col-resize; touch-action: none; }

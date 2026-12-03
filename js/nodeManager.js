@@ -3,6 +3,7 @@ import { createNodeInstance, resetNodeIdCounter as resetFactoryNodeIdCounter } f
 import { workspace } from './main.js';
 import { removeConnectionsForNode, updateConnectionsForNodeMovement } from './connectionManager.js';
 import { initNodeForTransport } from './transport.js';
+import { notifyUserEdit } from './editEvents.js';
 
 
 export let nodes = [];
@@ -11,6 +12,7 @@ export let nodes = [];
 export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
    const newNodeInstance = createNodeInstance(type, x, y, sourceNodeData);
    if (newNodeInstance) {
+       notifyUserEdit('add-node');
        nodes.push(newNodeInstance);
        if (workspace) {
            workspace.appendChild(newNodeInstance.element);
@@ -27,6 +29,7 @@ export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
 export function removeNode(nodeId) {
    const nodeIndex = nodes.findIndex(n => n.id === nodeId);
    if (nodeIndex > -1) {
+       notifyUserEdit('remove-node');
        const nodeToRemove = nodes[nodeIndex];
        // Remove wires first, while the node's Web Audio objects still exist, so they can be
        // disconnected precisely. destroy() (onRemove) then releases those audio objects.

@@ -43,16 +43,26 @@ Each node type is an entry in `nodeDefinitions` (`js/nodeDefinitions.js`). Conve
   `{ name: 'Signal', dataType: DATA_TYPE_SIGNAL, audioTarget: 'gainNode' }`. Signal *outputs* use `node.audioNode`.
   Nothing in `connectionManager.js` needs editing.
 
-## Simulation transport (play / pause / reset / timeline)
-The bar at the bottom of the workspace controls a single simulation clock (`js/transport.js`):
+## Simulation transport & timeline (Blender-style)
+The timeline docked at the bottom of the workspace controls one simulation clock (`js/transport.js`, UI in `js/transportBar.js`):
 
-- **Play / Pause** (or Space). Time-based nodes only advance while playing, and audio only runs while playing.
+- **Play / Pause** (Space). Time-based nodes only advance while playing; audio only runs while playing.
+- **Scale**: the ruler spans 0 → the furthest time simulated so far (at least 5 s). It stretches as a run goes
+  further and is kept when you rewind. Only **Reset** shrinks it.
+- **Cache**: every live frame is recorded (purple bar). Click or drag anywhere on the timeline to scrub;
+  ←/→ step one frame, Home/End (or Shift+←/→) jump to start/end.
+- **Replay**: pressing Play at an earlier point replays the recorded run (status REPLAY, blue playhead), then
+  continues simulating live (status LIVE, green playhead) once it passes the end of the cache.
+- **Edits invalidate the future**: changing a control, wiring, or adding/removing nodes while behind the end of
+  the cache discards the cache after the current time (shown as a grey dotted "stale" span; the scale is kept)
+  and simulation continues live from there.
 - **Reset** returns to t = 0: time-varying values go back to their starting values (random nodes roll new
-  values) and the recorded timeline is cleared. Settings you changed are kept.
-- **Timeline**: every frame while playing is recorded. Drag the scrubber to rewind or scrub; pressing Play
-  from an earlier point discards the old future and simulates from there.
+  values), the cache and scale are cleared. Settings you changed are kept.
 - **Offset** (LFO: fraction of a cycle; Random Value: fraction of a beat; Beat Sequencer: steps) sets where a
   node starts when Play begins from Reset, so nodes run in sync unless deliberately offset.
+
+User-facing controls report edits through `notifyUserEdit()` (`js/editEvents.js`); the uiBuilder helpers
+already do this. Custom controls in a node should call it too.
 
 Making a node time-based (fields on its definition):
 ```js
@@ -71,4 +81,5 @@ Escape or clicking elsewhere deselects. Dragging from an input onto a new output
 `tests/` has headless-Chrome checks (Python + Playwright):
 `python3 tests/smoke.py .` (create/wire/copy/delete every node), `tests/fuzz.py .` (operate every control,
 verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`,
-`tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset).
+`tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset),
+`tests/timeline_test.py .` (scale growth/preservation, replay exactness, edit invalidation, scrubbing, keys).

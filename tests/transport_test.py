@@ -87,13 +87,14 @@ with sync_playwright() as p:
 
     mid_t = samples[10]['t']
     pg.evaluate(f"window.appModules.transport.seek({mid_t})")
-    rng_before = pg.evaluate("window.appModules.transport.getRecordedRange()")
-    pg.click('#transport-play'); pg.wait_for_timeout(30)
-    rng_after = pg.evaluate("window.appModules.transport.getRecordedRange()")
-    check('play from rewound point: future discarded', rng_before['end'] > mid_t + 0.3 and rng_after['end'] < mid_t + 0.2, f"{rng_before} -> {rng_after} at {mid_t:.3f}")
-    pg.wait_for_timeout(400)
-    check('play from rewound point: continues from there', pg.evaluate("window.appModules.transport.getSimTime()") > mid_t + 0.2)
-
+    info_before = pg.evaluate("window.appModules.transport.getTimelineInfo()")
+    pg.click('#transport-play'); pg.wait_for_timeout(250)
+    info_replay = pg.evaluate("window.appModules.transport.getTimelineInfo()")
+    check('play from rewound point: replays forward through existing time, cache + scale kept',
+          info_replay['replaying'] and info_replay['simTime'] > mid_t and info_replay['cacheEnd'] == info_before['cacheEnd'] and info_replay['maxReached'] == info_before['maxReached'],
+          json.dumps({k: info_replay[k] for k in ('simTime', 'cacheEnd', 'maxReached', 'replaying')}))
+    pg.wait_for_timeout(1200)
+    check('replay reaches the end of the cache and continues live', pg.evaluate("window.appModules.transport.getTimelineInfo()")['cacheEnd'] > info_before['cacheEnd'] + 0.2)
     if shot:
         pg.evaluate("window.appModules.transport.pause()"); pg.wait_for_timeout(100)
         pg.evaluate(f"window.appModules.transport.seek({samples[16]['t']})"); pg.wait_for_timeout(150)
@@ -101,8 +102,8 @@ with sync_playwright() as p:
 
     rv_before = pg.evaluate("[r1.state.currentBeatValue, r1.state.nextBeatValue]")
     pg.click('#transport-reset'); pg.wait_for_timeout(100)
-    st = pg.evaluate("({ t: window.appModules.transport.getSimTime(), mode: window.appModules.transport.getMode(), rng: window.appModules.transport.getRecordedRange(), l1: l1.state.outputValue, ph: l1.state.phase, l3: l3.state.outputValue, s1: s1.state.currentStep, s2: s2.state.currentStep, rv: [r1.state.currentBeatValue, r1.state.nextBeatValue], latch: lat.state.storedValue, rate: l1.state.lfoFreq, audio: window.appModules.audioManager.getAudioContext().state, scrubDisabled: document.getElementById('transport-scrub').disabled })")
-    check('reset: back to t=0, timeline cleared', st['t'] == 0 and st['mode'] == 'stopped' and st['rng']['end'] == 0 and st['scrubDisabled'], json.dumps(st))
+    st = pg.evaluate("({ t: window.appModules.transport.getSimTime(), mode: window.appModules.transport.getMode(), rng: window.appModules.transport.getCacheRange(), l1: l1.state.outputValue, ph: l1.state.phase, l3: l3.state.outputValue, s1: s1.state.currentStep, s2: s2.state.currentStep, rv: [r1.state.currentBeatValue, r1.state.nextBeatValue], latch: lat.state.storedValue, rate: l1.state.lfoFreq, audio: window.appModules.audioManager.getAudioContext().state, maxReached: window.appModules.transport.getTimelineInfo().maxReached })")
+    check('reset: back to t=0, timeline cleared', st['t'] == 0 and st['mode'] == 'stopped' and st['rng']['end'] == 0 and st['maxReached'] == 0, json.dumps(st))
     check('reset: LFO phase 0, offsets applied', st['ph'] == 0 and abs(st['l1'] - 0.5) < 1e-9 and abs(st['l3'] - 0.5) < 1e-9)
     check('reset: sequencers back to their offset steps', st['s1'] == 0 and st['s2'] == 2, f"{st['s1']},{st['s2']}")
     check('reset: random value rolls new values', st['rv'] != rv_before, f"{rv_before} -> {st['rv']}")

@@ -4,6 +4,7 @@ import { getBezierPath, findNodeById } from './utils.js';
 import { workspaceContainer, connectionsSvg } from './main.js'; // Assuming these are correctly exported from main.js
 import { triggerEvaluation } from './evaluationEngine.js';
 import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC } from './config.js';
+import { notifyUserEdit } from './editEvents.js';
 // getAudioContext is not directly used here, but node instances might use it.
 
 export let connections = [];
@@ -156,6 +157,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
     }
     // If data types are compatible but different (e.g. float to boolean), evaluation engine handles coercion.
 
+    notifyUserEdit('connect');
     const connection = {
         id: connId,
         fromNode: outputHandleObj.nodeId, fromHandle: outputHandleObj.id,
@@ -222,6 +224,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
 export function removeConnectionById(connId) {
     const index = connections.findIndex(c => c.id === connId);
     if (index > -1) {
+        notifyUserEdit('disconnect');
         const conn = connections[index];
         if (conn.pathElement?.parentNode) conn.pathElement.remove();
         if (conn.hitElement?.parentNode) conn.hitElement.remove();

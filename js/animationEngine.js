@@ -1,11 +1,12 @@
 // js/animationEngine.js — one requestAnimationFrame loop for the whole app.
 //
 // Each frame:
-//   1. the transport advances the simulation clock (only while playing),
-//   2. time-based nodes (definition.timeBased) animate on simulation time — only while playing,
-//      other nodes with onAnimate (visualizers: Audio Out scope, filter graph) animate every frame,
+//   1. the transport advances the simulation clock (only while playing). Behind the end of the
+//      recorded cache it REPLAYS (restores the recorded frame); otherwise the frame is simulated live,
+//   2. live: time-based nodes (definition.timeBased) animate on simulation time;
+//      always: other nodes with onAnimate (visualizers: Audio Out scope, filter graph) animate on real time,
 //   3. any pending circuit evaluation runs,
-//   4. the transport records a timeline frame (only while playing).
+//   4. the transport records the frame (live only).
 import { nodes } from './nodeManager.js';
 import { evaluateCircuitIfDirty } from './evaluationEngine.js';
 import * as transport from './transport.js';
@@ -18,16 +19,15 @@ function animationLoop(timestamp) {
     const realDt = lastRealTime === null ? 0 : realTime - lastRealTime;
     lastRealTime = realTime;
 
-    const dt = transport.advance(realTime);
-    const playing = transport.isPlaying();
-    const simTime = transport.getSimTime();
+    const frame = transport.beginFrame(realTime);
+    const simulateLive = frame.playing && !frame.replay;
 
     for (const node of nodes) {
         const def = node.definition;
         if (!def.onAnimate) continue;
         try {
             if (def.timeBased) {
-                if (playing) def.onAnimate(node, simTime, dt);
+                if (simulateLive) def.onAnimate(node, frame.simTime, frame.dt);
             } else {
                 def.onAnimate(node, realTime, realDt);
             }
@@ -37,7 +37,7 @@ function animationLoop(timestamp) {
     }
 
     evaluateCircuitIfDirty();
-    transport.recordFrame();
+    transport.endFrame(frame);
 
     animationFrameId = requestAnimationFrame(animationLoop);
 }

@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function('window.appModules && window.appModules.ready')
     pg.evaluate("""() => { const M = window.appModules; const t = document.getElementById('workspace').style.transform.match(/translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/);
         window.l = M.nodeManager.addNodeToWorkspace('lfo', 300 - +t[1], 100 - +t[2]); }""")
-    S = lambda: pg.evaluate("({mode: window.appModules.transport.getMode(), t: +window.appModules.transport.getSimTime().toFixed(3), v: +l.state.outputValue.toFixed(4), bar: document.getElementById('transport-status').textContent})")
+    S = lambda: pg.evaluate("({mode: window.appModules.transport.getMode(), t: +window.appModules.transport.getSimTime().toFixed(3), v: +l.state.outputValue.toFixed(4), bar: document.querySelector('#transport-bar .tb-status').textContent})")
     def step(label, action, wait=500):
         action(); pg.wait_for_timeout(wait); a = S(); pg.wait_for_timeout(400); print(f'{label:38s}', a, '-> 0.4s later t =', S()['t'])
     step('mouse click play', lambda: pg.click('#transport-play'))

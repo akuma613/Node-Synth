@@ -3,6 +3,7 @@
 import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency might not be used directly in this file after float_input refactor
 import { MONOKAI } from './config.js';
 import { Node } from './Node.js';
+import { notifyUserEdit } from './editEvents.js';
 const SAFE_MONOKAI = MONOKAI || { /* ... fallbacks ... */
     BG_DARKER: '#20211C', COMMENT: '#75715E', PURPLE: '#AE81FF', BLUE: '#66D9EF',
     ORANGE: '#FD971F', COMMENT_LIGHT: '#474842', FG: '#F8F8F2',
@@ -86,6 +87,7 @@ export function createLabel(text) {
 export function createButton(text, onClickCallback) {
     const button = document.createElement('button');
     button.textContent = text;
+    button.addEventListener('click', () => notifyUserEdit('button'));
     if (onClickCallback) {
         button.addEventListener('click', onClickCallback);
     }
@@ -103,6 +105,7 @@ export function createSelect(options, initialValue, onChangeCallback) {
         select.appendChild(optionEl);
     });
     select.value = initialValue;
+    select.addEventListener('change', () => notifyUserEdit('select'));
     if (onChangeCallback) {
         select.addEventListener('change', onChangeCallback);
     }
@@ -117,6 +120,7 @@ export function createNumberInput(initialValue, step, min, max, onChangeCallback
     if (step !== undefined) input.step = step;
     if (min !== undefined) input.min = min;
     if (max !== undefined) input.max = max;
+    input.addEventListener('input', () => notifyUserEdit('number'));
     if (onChangeCallback) {
         input.addEventListener('input', onChangeCallback); // 'input' for live updates, 'change' for on blur
     }
@@ -128,6 +132,7 @@ export function createTextInput(initialValue, onChangeCallback) {
     const input = document.createElement('input');
     input.type = 'text';
     input.value = initialValue;
+    input.addEventListener('input', () => notifyUserEdit('text'));
     if (onChangeCallback) {
         input.addEventListener('input', onChangeCallback);
     }
@@ -252,6 +257,7 @@ export function createPillSlider(options) {
             noteHintElement.style.display = ''; // Show note hint again
             pillElement.classList.remove('editing');
             // Pass textVal to updateValue for parsing
+            if (textVal !== lastCommittedText) notifyUserEdit('pill-edit');
             updateValue(currentValue, true, textVal); // Pass text for parsing, current value as fallback if text is bad
         };
 
@@ -285,6 +291,7 @@ export function createPillSlider(options) {
             if (!isDragging) return;
             const dx = moveEvent.clientX - dragStartX;
             if (!didDragMove && Math.abs(dx) < 3) return; // Ignore jitter so a plain click still edits
+            if (!didDragMove) notifyUserEdit('pill-drag');
             didDragMove = true;
             let sensitivityFactor = options.step || 0.01; 
             if (options.max !== undefined && options.min !== undefined && (options.max - options.min) > 0) {
@@ -442,6 +449,7 @@ export function createCurveEditor(options) {
         const clickedIdx = findNearbyPointIndex(canvasX, canvasY);
 
         if (typeof onInteractionStart === 'function') onInteractionStart();
+        notifyUserEdit('curve');
         document.body.classList.add('no-select');
 
         if ((e.ctrlKey || e.metaKey) && e.altKey) { /* ... clear points ... */

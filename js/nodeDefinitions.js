@@ -15,6 +15,7 @@ import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency mig
 import { getAudioContext } from './audioManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
 import { Node } from './Node.js';
+import { notifyUserEdit } from './editEvents.js';
 import { getSimTime, getMode, MODE_STOPPED } from './transport.js'; // simulation clock (seconds since Play from the start)
 
 import {
@@ -89,6 +90,7 @@ function _rebuildSequencerGrid(node) {
             cell.style.border = `1px solid ${MONOKAI.COMMENT}`;
 
             cell.addEventListener('mousedown', () => {
+                notifyUserEdit('sequencer-cell');
                 const newGrid = node.state.gridData.map(row => [...row]);
                 newGrid[r][c] = !newGrid[r][c];
                 node.updateState({ gridData: newGrid });
@@ -3054,6 +3056,7 @@ export const nodeDefinitions = {
                 const key = event.key.toLowerCase();
                 if (KEYBOARD_MAPPING.hasOwnProperty(key) && !node.state._pressedKeys[event.code]) {
                     event.preventDefault();
+                    notifyUserEdit('keyboard'); // a played note is live input: it changes the run from here on
                     
                     const semitoneOffset = KEYBOARD_MAPPING[key];
                     const targetMidiNote = node.state._baseMidiNote + semitoneOffset;
