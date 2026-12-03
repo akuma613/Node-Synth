@@ -11,6 +11,17 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
+## Deploying (cache-busting)
+GitHub Pages lets browsers cache files for ~10 minutes, which can mix old and new modules right after a
+deploy. `index.html` therefore loads everything through an import map with content hashes. **After changing
+anything in `js/` or `style.css`, run this before committing:**
+
+```
+python3 tools/stamp_versions.py
+```
+
+The palette footer shows the build id (`build xxxxxxxx`) so you can confirm which version a browser is running.
+
 ## Layout
 - `index.html`, `style.css` – page shell and styles
 - `js/main.js` – startup, palette, module wiring

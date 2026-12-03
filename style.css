@@ -631,3 +631,5 @@ body.pill-dragging {
     width: 12px; height: 12px; border-radius: 50%;
     background: var(--monokai-fg); border: 2px solid var(--monokai-purple);
 }
+
+.build-tag { font-size: 0.7em; color: var(--monokai-comment); text-align: center; margin-top: 4px; }

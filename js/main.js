@@ -121,6 +121,11 @@ function populatePalette() {
    clearButtonElement.textContent = 'Clear Workspace';
    palette.appendChild(clearButtonElement);
 
+   const buildTag = document.createElement('div');
+   buildTag.className = 'build-tag';
+   buildTag.textContent = `build ${document.documentElement.dataset.build || 'dev'}`;
+   palette.appendChild(buildTag);
+
    document.getElementById('zoomInBtnMainPalette').addEventListener('click', () => zoomAtPoint(workspaceContainer.clientWidth / 2, workspaceContainer.clientHeight / 2, 1.2));
    document.getElementById('zoomOutBtnMainPalette').addEventListener('click', () => zoomAtPoint(workspaceContainer.clientWidth / 2, workspaceContainer.clientHeight / 2, 1 / 1.2));
    document.getElementById('resetViewBtnMainPalette').addEventListener('click', resetWorkspaceView);
@@ -168,7 +173,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         showBanner("Warning: AudioWorklet API not supported. Advanced audio features may be limited.", 'var(--monokai-orange)');
     } else {
         try {
-            await audioCtx.audioWorklet.addModule('js/audio-worklet-processors.js');
+            // Resolve through the import map so the worklet file gets the same cache-busting hash.
+            const workletUrl = typeof import.meta.resolve === 'function'
+                ? import.meta.resolve('./audio-worklet-processors.js')
+                : new URL('./audio-worklet-processors.js', import.meta.url).href;
+            await audioCtx.audioWorklet.addModule(workletUrl);
         } catch (e) {
             console.error("Error registering AudioWorklet processors:", e);
         }
