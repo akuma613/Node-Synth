@@ -5,6 +5,7 @@ import { workspaceContainer, connectionsSvg } from './main.js'; // Assuming thes
 import { triggerEvaluation } from './evaluationEngine.js';
 import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC } from './config.js';
 import { notifyUserEdit } from './editEvents.js';
+import * as zipTies from './zipTies.js';
 // getAudioContext is not directly used here, but node instances might use it.
 
 export let connections = [];
@@ -171,7 +172,8 @@ function createConnection(outputHandleObj, inputHandleObj) {
     connection.hitElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     connection.hitElement.classList.add('connection-hit');
     connection.hitElement.dataset.connId = connId;
-    if (connectionsSvg) { connectionsSvg.appendChild(connection.pathElement); connectionsSvg.appendChild(connection.hitElement); }
+    connection.route = []; // zip ties this wire passes through, source -> target (see zipTies.js)
+    if (connectionsSvg) { connectionsSvg.appendChild(connection.pathElement); connectionsSvg.appendChild(connection.hitElement); zipTies.bringToFront(); }
     connections.push(connection);
 
     const fromNodeInstance = findNodeById(outputHandleObj.nodeId);
@@ -273,6 +275,7 @@ export function removeConnectionById(connId) {
         }
 
         connections.splice(index, 1);
+        zipTies.onConnectionRemoved(connId);
         triggerEvaluation(); // Re-evaluate after connection removal
     }
 }
@@ -331,12 +334,42 @@ export function updateConnectionPath(connection) {
     const x2 = r2.left + r2.width / 2 - rC.left;
     const y2 = r2.top + r2.height / 2 - rC.top;
 
-    const d = getBezierPath(x1, y1, x2, y2);
+    // Route through any zip ties: a chain of curves, each leaving/entering along the wire's direction.
+    // Handles point right (+x); at a tie the wire crosses the strap along its normal, oriented forward.
+    const pts = [{ x: x1, y: y1, dx: 1, dy: 0 }];
+    for (const tieId of connection.route || []) {
+        const s = zipTies.getSlot(tieId, connection.id);
+        if (s) pts.push({ x: s.x, y: s.y, nx: s.nx, ny: s.ny });
+    }
+    pts.push({ x: x2, y: y2, dx: 1, dy: 0 });
+    for (let i = 1; i < pts.length - 1; i++) {
+        const prev = pts[i - 1], next = pts[i + 1], p = pts[i];
+        const sign = Math.sign((next.x - prev.x) * p.nx + (next.y - prev.y) * p.ny) || 1;
+        p.dx = p.nx * sign; p.dy = p.ny * sign;
+    }
+    let d;
+    const segments = [];
+    if (pts.length === 2) {
+        d = getBezierPath(x1, y1, x2, y2);
+        const off = Math.max(25, Math.min(120, Math.abs(x2 - x1) * 0.45));
+        segments.push([{ x: x1, y: y1 }, { x: x1 + off, y: y1 }, { x: x2 - off, y: y2 }, { x: x2, y: y2 }]);
+    } else {
+        d = `M ${x1} ${y1}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const L = Math.max(20, Math.min(120, Math.hypot(b.x - a.x, b.y - a.y) * 0.4));
+            const c1 = { x: a.x + a.dx * L, y: a.y + a.dy * L }, c2 = { x: b.x - b.dx * L, y: b.y - b.dy * L };
+            d += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`;
+            segments.push([{ x: a.x, y: a.y }, c1, c2, { x: b.x, y: b.y }]);
+        }
+    }
+    connection.segments = segments; // used to hit-test zip-tie cut lines
     connection.pathElement.setAttribute('d', d);
     connection.hitElement?.setAttribute('d', d);
 }
 
 export function updateAllConnectionPaths() {
+    zipTies.renderAll();
     connections.forEach(updateConnectionPath);
 }
 

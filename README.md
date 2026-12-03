@@ -88,6 +88,28 @@ onTransportReset(node) { ... },        // optional extra work on Reset (apply of
 Use `getSimTime()` from `transport.js` for "now" outside `onAnimate`. Integrate with `dt`
 (e.g. `phase += rate * dt`) rather than reading wall-clock time, so runs are reproducible.
 
+## Zip ties (tidying large networks)
+Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https://github.com/danielmoreink/Zip-ties-for-Blender):
+
+| Action | How |
+|---|---|
+| Tie wires | Hold **Z** and drag a line across 2+ wires (the strap appears along your line) |
+| Remove a tie | Hold **Z** and drag across its strap, double-click it, or select it and press **X** / Delete |
+| Move | Drag the strap (selected ties move together); ties also travel with a dragged node selection that contains both ends of their wires |
+| Select | Click; Shift/Ctrl/Cmd-click toggles; Escape deselects |
+| Rotate / spacing | **R** / Shift+R rotates 15° (Alt: 5°); **S** / Shift+S widens / narrows |
+| Name, colour | Right-click the strap |
+
+Ties are purely visual: connections and values are unchanged. Deleting a wire removes it from its ties;
+a tie with no wires left disappears. Copy/paste does not copy ties.
+
+## Flow & Routing nodes
+- **Send / Receive**: wireless links by channel name (case-insensitive). Carries values (Value) and audio
+  (Signal) to every Receive on the same channel; status lines show the link. Several Sends on one channel:
+  the first is used and the others are flagged.
+- **Selector (N → 1)**: outputs the input chosen by Index (2–8 inputs, active input highlighted).
+- **Router (1 → N)**: sends the input to the output chosen by Index; the other outputs give 0.
+
 ## Selecting and moving nodes
 Click a node to select it; Shift-, Ctrl- or Cmd-click adds/removes nodes; Ctrl/Cmd+A selects all.
 Drag any selected node to move the whole selection together (it keeps its shape at the workspace edge).
@@ -104,4 +126,5 @@ wire (inputs that accept several wires, like Signal Adder, add instead); outputs
 verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`,
 `tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset),
 `tests/timeline_test.py .` (scale growth/preservation, replay exactness, edit invalidation, scrubbing, keys),
-`tests/zoom_test.py .` (pinch/wheel zoom, drag/swipe/middle-mouse pan, touch pinch, follow, fit).
+`tests/zoom_test.py .` (pinch/wheel zoom, drag/swipe/middle-mouse pan, touch pinch, follow, fit),
+`tests/zip_test.py .` (zip ties), `tests/flow_test.py .` (Send/Receive, Selector, Router).

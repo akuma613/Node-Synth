@@ -121,7 +121,9 @@ function _evaluateCircuit() {
            node.outputs.forEach(outH => previousOutputValues[outH.id] = node.getOutputValue(outH.id));
 
 
-           node.evaluateSelf(inputValuesMap); // This function in Node.js calls definition.evaluate
+           // definition.evaluate may return true to say "something I expose changed" (e.g. a Send node whose
+           // value is read by Receive nodes without a wire), forcing another propagation pass.
+           if (node.evaluateSelf(inputValuesMap) === true) changedInIteration = true;
 
 
            // Check if any output values changed due to this evaluation

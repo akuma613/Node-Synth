@@ -17,6 +17,7 @@ import * as transport from './transport.js';
 import * as transportBar from './transportBar.js';
 import { NODE_CATEGORIES, categorySlug } from './config.js';
 import * as theme from './theme.js';
+import * as zipTies from './zipTies.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
 
@@ -30,7 +31,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, nodeManager, connectionManager, workspaceManager, selectionManager,
-    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme,
+    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -55,7 +56,7 @@ function populatePalette() {
        categories[def.category].push({ type, definition: def });
    }
 
-   const categoryOrder = [NODE_CATEGORIES.GENERAL, NODE_CATEGORIES.FLOAT, NODE_CATEGORIES.SIGNAL];
+   const categoryOrder = [NODE_CATEGORIES.GENERAL, NODE_CATEGORIES.FLOAT, NODE_CATEGORIES.SIGNAL, NODE_CATEGORIES.FLOW];
    const sortedCategoryNames = Object.keys(categories).sort((a, b) => {
        let indexA = categoryOrder.indexOf(a);
        let indexB = categoryOrder.indexOf(b);
@@ -135,6 +136,7 @@ function populatePalette() {
 function handleClearWorkspace() {
     animationEngine.stopAnimationLoop();
     transport.reset();
+    zipTies.clearAll();
     nodeManager.clearAllNodes();
     connectionManager.clearAllConnections();
     selectionManager.clearSelection();
@@ -185,6 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     tooltipManager.initializeTooltip(tooltipElement);
     workspaceManager.initWorkspaceInteractions();
+    zipTies.initZipTies();
     selectionManager.initSelectionHotkeys();
     populatePalette();
     // Repaint things drawn with theme colours (canvases, a few inline colours) when the theme changes.

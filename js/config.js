@@ -85,6 +85,7 @@ export const BASE_GRID_SPACING = 20;
 export function categorySlug(category) {
    if (category === NODE_CATEGORIES.FLOAT) return 'float';
    if (category === NODE_CATEGORIES.SIGNAL) return 'signal';
+   if (category === NODE_CATEGORIES.FLOW) return 'flow';
    return 'general';
 }
 
@@ -92,4 +93,5 @@ export const NODE_CATEGORIES = {
    GENERAL: "General Logic",
    FLOAT: "Float & Math",
    SIGNAL: "Signal & Audio", // Combined category for simplicity
+   FLOW: "Flow & Routing",
 };

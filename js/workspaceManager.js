@@ -4,7 +4,8 @@ import { addNodeToWorkspace, updateMovedNode, getAllNodes } from './nodeManager.
 import { updateAllConnectionPaths, updatePendingConnectionPath, finaliseConnection, cancelPendingConnection } from './connectionManager.js';
 import { clearSelection, selectedNodeIds, getPrimarySelectedNode } from './selectionManager.js'; // Assuming selectedNodeIds is imported if needed
 import { hideTooltip } from './tooltipManager.js';
-import { triggerEvaluation } from './evaluationEngine.js'; // << ADDED IMPORT
+import { triggerEvaluation } from './evaluationEngine.js';
+import * as zipTies from './zipTies.js';
 
 let scale = 1.0;
 let translateX = 0;
@@ -135,6 +136,8 @@ function handleDocumentMouseMove(e) {
                     activeDragData.maxDy = Math.min(activeDragData.maxDy, workspace.offsetHeight - node.element.offsetHeight - node.y);
                 }
             });
+            // Zip ties whose wires all belong to the dragged nodes travel with them.
+            activeDragData.moveTies = zipTies.beginMove(zipTies.tiesFullyWithin(activeDragData.nodeIds));
             document.body.classList.add('no-select');
         }
     }
@@ -154,6 +157,7 @@ function handleDocumentMouseMove(e) {
             const offset = activeDragData.dragOffsets.get(id);
             if (offset) updateMovedNode(id, primaryNodeNewX + offset.dx, primaryNodeNewY + offset.dy);
         });
+        activeDragData.moveTies(dx, dy);
     } else if (isPanning) {
         const dx = e.clientX - panStart.x;
         const dy = e.clientY - panStart.y;

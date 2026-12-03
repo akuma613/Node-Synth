@@ -345,7 +345,7 @@ export class Node {
 
    evaluateSelf(inputValues) {
        if (this.definition.evaluate) {
-           this.definition.evaluate(this, inputValues);
+           return this.definition.evaluate(this, inputValues);
        }
    }
   

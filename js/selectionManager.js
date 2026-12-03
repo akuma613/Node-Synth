@@ -2,6 +2,7 @@ import { removeNode, addNodeToWorkspace, getAllNodes } from './nodeManager.js'; 
 import { cancelPendingConnection, clearConnectionSelection, deleteSelectedConnection, getSelectedConnectionId } from './connectionManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
 import { lastMousePositionInWorkspace, getScale } from './workspaceManager.js';
+import * as zipTies from './zipTies.js';
 
 export let selectedNodeIds = [];
 let clipboardNodeData = [];
@@ -71,6 +72,7 @@ function clearAllSelectionsExcept(excludeNodeId = null) {
 
 export function clearSelection() {
     clearConnectionSelection();
+    zipTies.clearTieSelection();
     selectedNodeIds.forEach(id => {
         const node = getAllNodes().find(n => n.id === id);
         if (node) node.element.classList.remove('selected');
@@ -169,6 +171,8 @@ export function initSelectionHotkeys() {
                 cancelPendingConnection();
             } else if (getSelectedConnectionId()) {
                 clearConnectionSelection();
+            } else if (zipTies.hasSelection()) {
+                zipTies.clearTieSelection();
             } else if (selectedNodeIds.length > 0) {
                 clearSelection();
             }
@@ -190,6 +194,7 @@ export function initSelectionHotkeys() {
             if (targetTagName !== 'input' && targetTagName !== 'textarea' && targetTagName !== 'select') {
                  e.preventDefault();
                  if (deleteSelectedConnection()) return; // a selected wire takes priority
+                 zipTies.deleteSelectedTies();           // selected ties and nodes go together
                  deleteSelectedNodes();
             }
         } else if (e.ctrlKey || e.metaKey) {

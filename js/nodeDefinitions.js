@@ -566,6 +566,98 @@ function _plotterInitResize(node) {
     });
 }
 
+// ---------------------------------------------------------------------------
+// Flow & Routing helpers
+// ---------------------------------------------------------------------------
+const normChannel = (c) => String(c ?? '').trim().toUpperCase();
+const liveNodes = () => (window.appModules?.nodeManager?.nodes || []).filter(n => !n._removed);
+
+/** Value a Receive on `channel` should output: the first Send on that channel. */
+function _wirelessValue(channel) {
+    const ch = normChannel(channel);
+    const send = liveNodes().find(n => n.type === 'send' && normChannel(n.state.channel) === ch);
+    return send ? send.state.value : undefined;
+}
+
+/**
+ * Keeps wireless audio links (Send.inputGain -> Receive.audioNode) matching the channels, refreshes the
+ * channel suggestions list and each node's status line. Call after create/remove/channel change.
+ */
+function _syncWireless() {
+    const all = liveNodes();
+    const sends = all.filter(n => n.type === 'send'), recvs = all.filter(n => n.type === 'receive');
+    for (const s of sends) {
+        if (!s.inputGain) continue;
+        s._wl = s._wl || new Map(); // receive id -> audio node it is connected to
+        const want = new Map(recvs.filter(r => r.audioNode && normChannel(r.state.channel) === normChannel(s.state.channel)).map(r => [r.id, r.audioNode]));
+        for (const [id, an] of s._wl) if (want.get(id) !== an) { try { s.inputGain.disconnect(an); } catch (_) {} s._wl.delete(id); }
+        for (const [id, an] of want) if (!s._wl.has(id)) { try { s.inputGain.connect(an); s._wl.set(id, an); } catch (e) { console.error(e); } }
+    }
+    for (const s of sends) {
+        const n = recvs.filter(r => normChannel(r.state.channel) === normChannel(s.state.channel)).length;
+        const dup = sends.filter(o => o !== s && normChannel(o.state.channel) === normChannel(s.state.channel)).length;
+        _setFlowStatus(s, dup ? `another Send uses ${normChannel(s.state.channel)}` : n ? `→ ${n} receiver${n > 1 ? 's' : ''}` : 'no receivers yet', dup ? 'warn' : n ? 'ok' : '');
+    }
+    for (const r of recvs) {
+        const n = sends.filter(s => normChannel(s.state.channel) === normChannel(r.state.channel)).length;
+        _setFlowStatus(r, n === 0 ? `no Send on ${normChannel(r.state.channel) || '—'}` : n > 1 ? `${n} Sends on this channel (using the first)` : '← connected', n === 1 ? 'ok' : 'warn');
+    }
+    let dl = document.getElementById('wireless-channels');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'wireless-channels'; document.body.appendChild(dl); }
+    const chans = [...new Set(sends.map(n => normChannel(n.state.channel)).filter(Boolean))].sort();
+    dl.innerHTML = chans.map(c => `<option value="${c.replace(/"/g, '&quot;')}">`).join('');
+}
+function _setFlowStatus(node, text, cls) {
+    const el = node.internalElements.statusEl;
+    if (!el) return;
+    el.textContent = text;
+    el.className = `flow-status ${cls || ''}`;
+}
+
+function _buildChannelUI(node, contentEl, placeholder) {
+    const input = createTextInput(node.state.channel, (e) => node.updateState({ channel: normChannel(e.target.value) || '' }));
+    input.classList.add('channel-input');
+    input.setAttribute('list', 'wireless-channels');
+    input.placeholder = placeholder;
+    input.maxLength = 24;
+    input.addEventListener('blur', () => { input.value = node.state.channel; });
+    node.internalElements.channelInput = input;
+    createControlRow(contentEl, 'Channel', input);
+    node.internalElements.statusEl = document.createElement('div');
+    node.internalElements.statusEl.className = 'flow-status';
+    contentEl.appendChild(node.internalElements.statusEl);
+}
+
+/** [label ......  − n +] row that edits state[key] between min and max. */
+function _buildCountStepper(node, contentEl, key, min, max, labelText) {
+    const row = document.createElement('div');
+    row.className = 'inline-controls count-row';
+    const label = document.createElement('span'); label.className = 'count-label'; label.textContent = labelText;
+    const stepper = document.createElement('div'); stepper.className = 'plotter-stepper';
+    const minus = createButton('−', () => node.updateState({ [key]: Math.max(min, node.state[key] - 1) }));
+    const count = document.createElement('span'); count.className = 'plotter-count';
+    const plus = createButton('+', () => node.updateState({ [key]: Math.min(max, node.state[key] + 1) }));
+    stepper.append(minus, count, plus);
+    row.append(label, stepper);
+    contentEl.appendChild(row);
+    node.internalElements[`${key}Count`] = count;
+    count.textContent = node.state[key];
+}
+
+/** Keeps `count` dynamic handles named `${prefix} 1..count` of the given type ('input' | 'output'). */
+function _syncDynamicHandles(node, type, prefix, count, makeDef) {
+    const list = () => (type === 'input' ? node.inputs : node.outputs).filter(h => h.dynamic && h.name?.startsWith(prefix + ' '));
+    const connMgr = window.appModules?.connectionManager;
+    const current = list();
+    for (let i = current.length - 1; i >= count; i--) connMgr?.disconnectAndRemoveHandle(node, current[i].id);
+    for (let i = list().length; i < count; i++) node._addHandle(type, { ...makeDef(i), name: `${prefix} ${i + 1}`, dynamic: true }, 100 + i);
+    connMgr?.updateConnectionsForNodeMovement(node.id);
+    return list();
+}
+// Router: the selected output carries the input value, the others output 0 (so gates downstream close).
+const _routerOutputDef = (i) => ({ dataType: DATA_TYPE_GENERIC, getValue: (state) => (_routeIndex(state) === i ? state.inValue : 0) });
+const _routeIndex = (state) => Math.max(0, Math.min(state.count - 1, Math.round(Number(state.index) || 0)));
+
 export const nodeDefinitions = {
     'input': {
         title: 'INPUT (0/1)',
@@ -4164,6 +4256,143 @@ export const nodeDefinitions = {
             // Output the starting step immediately so step `offset` sounds at t = 0.
             _applySequencerStep(node, start, { _stepPhase: 0 }, true);
         }
+    },
+    // ---------------------------------------------------------------------------
+    // Flow & Routing
+    // ---------------------------------------------------------------------------
+    'send': {
+        title: (state) => `Send · ${state.channel || '—'}`,
+        paletteLabel: 'Send (wireless)',
+        category: NODE_CATEGORIES.FLOW,
+        defaultState: { channel: 'A', value: undefined },
+        handles: {
+            inputs: [
+                { name: 'Value', dataType: DATA_TYPE_GENERIC, _internalId: 'send_value_in' },
+                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'send_signal_in', audioTarget: 'inputGain' },
+            ],
+            outputs: [],
+        },
+        buildUI: (node, contentEl) => _buildChannelUI(node, contentEl, 'e.g. A, LFO1'),
+        onCreate: (node) => {
+            const ctx = getAudioContext();
+            if (ctx) node.inputGain = ctx.createGain();
+            requestAnimationFrame(_syncWireless);
+        },
+        evaluate: (node, inputValues) => {
+            const h = node.inputs.find(x => x._internalId === 'send_value_in');
+            const v = h ? inputValues[h.id] : undefined;
+            if (v !== node.state.value) { node.state.value = v; return true; } // receivers read this directly
+            return false;
+        },
+        onStateUpdate: (node, oldState, newState) => {
+            if (oldState.channel !== newState.channel) {
+                if (node.internalElements.channelInput && document.activeElement !== node.internalElements.channelInput) node.internalElements.channelInput.value = newState.channel;
+                _syncWireless(); triggerEvaluation();
+            }
+        },
+        onRemove: (node) => {
+            node._removed = true;
+            if (node.inputGain) { try { node.inputGain.disconnect(); } catch (_) {} }
+            _syncWireless(); triggerEvaluation();
+        },
+    },
+
+    'receive': {
+        title: (state) => `Receive · ${state.channel || '—'}`,
+        paletteLabel: 'Receive (wireless)',
+        category: NODE_CATEGORIES.FLOW,
+        defaultState: { channel: 'A', value: undefined },
+        handles: {
+            outputs: [
+                { name: 'Value', dataType: DATA_TYPE_GENERIC, getValue: (state) => state.value },
+                { name: 'Signal', dataType: DATA_TYPE_SIGNAL },
+            ],
+        },
+        buildUI: (node, contentEl) => _buildChannelUI(node, contentEl, 'channel to listen to'),
+        onCreate: (node) => {
+            const ctx = getAudioContext();
+            if (ctx) node.audioNode = ctx.createGain(); // wireless audio arrives here and leaves through Signal
+            requestAnimationFrame(() => { _syncWireless(); triggerEvaluation(); });
+        },
+        evaluate: (node) => {
+            const v = _wirelessValue(node.state.channel);
+            if (v !== node.state.value) { node.state.value = v; return true; }
+            return false;
+        },
+        onStateUpdate: (node, oldState, newState) => {
+            if (oldState.channel !== newState.channel) {
+                if (node.internalElements.channelInput && document.activeElement !== node.internalElements.channelInput) node.internalElements.channelInput.value = newState.channel;
+                _syncWireless(); triggerEvaluation();
+            }
+        },
+        onRemove: (node) => {
+            node._removed = true;
+            _syncWireless();
+            if (node.audioNode) { try { node.audioNode.disconnect(); } catch (_) {} node.audioNode = null; }
+        },
+    },
+
+    'selector': {
+        title: 'Selector',
+        paletteLabel: 'Selector (N → 1)',
+        category: NODE_CATEGORIES.FLOW,
+        defaultState: { index: 0, count: 3, outputValue: undefined },
+        handles: {
+            inputs: [{ name: 'Index', dataType: DATA_TYPE_FLOAT, paramKey: 'index' }],
+            outputs: [{ name: 'Out', dataType: DATA_TYPE_GENERIC, getValue: (state) => state.outputValue }],
+        },
+        buildUI: (node, contentEl) => {
+            node.internalElements.indexPill = createParamPillRow(node, contentEl, 'Index', 'index', node.state.index, 0, 7, 1, 0);
+            _buildCountStepper(node, contentEl, 'count', 2, 8, 'Inputs');
+        },
+        onCreate: (node) => { _syncDynamicHandles(node, 'input', 'In', node.state.count, () => ({ dataType: DATA_TYPE_GENERIC })); node.updateDisplay(); },
+        evaluate: (node, inputValues) => {
+            const h = node.inputs.filter(x => x.dynamic)[_routeIndex(node.state)];
+            const v = h ? inputValues[h.id] : undefined;
+            if (v !== node.state.outputValue) node.updateState({ outputValue: v }, { evaluate: false });
+        },
+        onStateUpdate: (node, oldState, newState) => {
+            if (oldState.count !== newState.count) { _syncDynamicHandles(node, 'input', 'In', newState.count, () => ({ dataType: DATA_TYPE_GENERIC })); triggerEvaluation(); }
+            if (oldState.index !== newState.index) { node.internalElements.indexPill?.updatePillValue(newState.index); triggerEvaluation(); }
+        },
+        updateDisplay: (node) => {
+            if (node.internalElements.countCount) node.internalElements.countCount.textContent = node.state.count;
+            const active = _routeIndex(node.state);
+            node.inputs.filter(h => h.dynamic).forEach((h, i) => h.labelElement?.classList.toggle('flow-active', i === active));
+        },
+    },
+
+    'router': {
+        title: 'Router',
+        paletteLabel: 'Router (1 → N)',
+        category: NODE_CATEGORIES.FLOW,
+        defaultState: { index: 0, count: 3, inValue: undefined },
+        handles: {
+            inputs: [
+                { name: 'Value', dataType: DATA_TYPE_GENERIC, _internalId: 'router_value_in' },
+                { name: 'Index', dataType: DATA_TYPE_FLOAT, paramKey: 'index' },
+            ],
+            outputs: [],
+        },
+        buildUI: (node, contentEl) => {
+            node.internalElements.indexPill = createParamPillRow(node, contentEl, 'Index', 'index', node.state.index, 0, 7, 1, 0);
+            _buildCountStepper(node, contentEl, 'count', 2, 8, 'Outputs');
+        },
+        onCreate: (node) => { _syncDynamicHandles(node, 'output', 'Out', node.state.count, _routerOutputDef); node.updateDisplay(); },
+        evaluate: (node, inputValues) => {
+            const h = node.inputs.find(x => x._internalId === 'router_value_in');
+            const v = h ? inputValues[h.id] : undefined;
+            if (v !== node.state.inValue) node.updateState({ inValue: v }, { evaluate: false });
+        },
+        onStateUpdate: (node, oldState, newState) => {
+            if (oldState.count !== newState.count) { _syncDynamicHandles(node, 'output', 'Out', newState.count, _routerOutputDef); triggerEvaluation(); }
+            if (oldState.index !== newState.index) { node.internalElements.indexPill?.updatePillValue(newState.index); triggerEvaluation(); }
+        },
+        updateDisplay: (node) => {
+            if (node.internalElements.countCount) node.internalElements.countCount.textContent = node.state.count;
+            const active = _routeIndex(node.state);
+            node.outputs.filter(h => h.dynamic).forEach((h, i) => h.labelElement?.classList.toggle('flow-active', i === active));
+        },
     },
 };
    
