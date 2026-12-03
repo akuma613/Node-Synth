@@ -3,53 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Logic & Math Circuit Simulator</title>
+    <title>Node-Synth</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23272822'/%3E%3Cpath d='M4 16 Q8 4 12 16 T20 16 T28 16' fill='none' stroke='%23A6E22E' stroke-width='3'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="palette">
-        <h2>Nodes</h2>
-        <!-- Palette items will now be populated by js/main.js using nodeDefinitions.js -->
-        <!-- Example of how they were, for reference. These will be dynamically created. -->
-        <!--
-        <div class="palette-node" draggable="true" data-type="input">Input (0/1)</div>
-        <div class="palette-node" draggable="true" data-type="gate">Logic Gate</div>
-        <div class="palette-node" draggable="true" data-type="latch">Latch (D)</div>
-        <div class="palette-node" draggable="true" data-type="output">Output Display</div>
-
-        <hr style="border-color: var(--monokai-comment); margin: 10px 0;">
-        <h3 style="color: var(--monokai-purple); text-align:center; margin-bottom: 5px;">Float Nodes</h3>
-        <div class="palette-node" draggable="true" data-type="float_input">Float Input (Num/Note)</div>
-        <div class="palette-node" draggable="true" data-type="math_op">Math Operation</div>
-        <div class="palette-node" draggable="true" data-type="lfo">LFO (Float)</div>
-
-        <hr style="border-color: var(--monokai-comment); margin: 10px 0;">
-        <h3 style="color: var(--monokai-orange); text-align:center; margin-bottom: 5px;">Signal/Sequencer</h3>
-        <div class="palette-node" draggable="true" data-type="audio_oscillator">Audio Oscillator (Signal)</div>
-        <div class="palette-node" draggable="true" data-type="signal_adder">Signal Adder</div>
-        <div class="palette-node" draggable="true" data-type="amplifier">Amplifier (Signal)</div>
-        <div class="palette-node" draggable="true" data-type="lowpass_filter">Low-Pass Filter</div>
-        <div class="palette-node" draggable="true" data-type="beat_sequencer">Beat Sequencer</div>
-        <div class="palette-node" draggable="true" data-type="audio_out">Audio Out</div>
-        -->
-
-        <div class="zoom-controls">
-            <button id="zoomInBtn">+</button> <!-- These might be recreated by main.js if palette is fully dynamic -->
-            <button id="zoomOutBtn">-</button>
-            <button id="resetViewBtn">Reset</button>
-        </div>
-        <button id="clearWorkspace">Clear Workspace</button> <!-- This too -->
-    </div>
+    <!-- Palette contents (node list, zoom + clear buttons) are built by js/main.js from nodeDefinitions.js -->
+    <div id="palette"></div>
 
     <div id="workspace-container">
         <svg id="connections-svg"></svg>
-        <div id="workspace">
-        </div>
+        <div id="workspace"></div>
     </div>
 
-    <div id="handle-tooltip" style="position: absolute; background-color: var(--monokai-comment-light); color: var(--monokai-fg); padding: 3px 6px; border-radius: 3px; border: 1px solid var(--monokai-comment); font-size: 0.8em; z-index: 200; pointer-events: none; display: none;"></div>
+    <div id="handle-tooltip"></div>
 
-    <!-- MODIFIED SCRIPT LOADING -->
     <script type="module" src="js/main.js"></script>
 </body>
 </html>

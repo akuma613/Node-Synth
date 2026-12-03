@@ -7,7 +7,7 @@ import {
     ENVELOPE_DEFAULT_ATTACK, ENVELOPE_DEFAULT_DECAY,
     ENVELOPE_DEFAULT_SUSTAIN, ENVELOPE_DEFAULT_RELEASE
 } from './config.js';
-import { createButton, createLabel, createSelect, createNumberInput, createTextInput, createPillSlider } from './uiBuilder.js';
+import { createButton, createLabel, createSelect, createNumberInput, createTextInput, createPillSlider, createCurveEditor } from './uiBuilder.js';
 import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency might not be used directly in this file after float_input refactor
 import { getAudioContext } from './audioManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
@@ -136,16 +136,6 @@ const KEY_ORDER_FOR_VISUAL = [
 
 
 
-function calculateAndUpdateBaseMidiNote(nodeInstance) {
-    const baseMidi = frequencyToMIDINote2(nodeInstance.state.tonicFrequency);
-    if (baseMidi !== null && isFinite(baseMidi)) {
-        // Directly modify the state if this function is only called internally
-        // and followed by an updateState or if it's part of an updateState payload.
-        // For clarity here, let's assume it prepares a value to be set.
-        return Math.round(baseMidi);
-    }
-    return 60; // Fallback to C4
-}
 
 function getValueAtTimeOffset(targetTimeOffset, data, loopDuration) {
     if (!data || data.length === 0) {
@@ -3294,7 +3284,7 @@ export const nodeDefinitions = {
 
             // 1. Handle tonicFrequency change and update _baseMidiNote
             if (newState.tonicFrequency !== oldState.tonicFrequency) {
-                const newBaseMidi = calculateBaseMidiNote(newState.tonicFrequency);
+                const newBaseMidi = calculateBaseMidiNoteFromFrequency(newState.tonicFrequency);
                 if (newState._baseMidiNote !== newBaseMidi) {
                     // Directly update the internal _baseMidiNote as it's derived from a primary state property.
                     // This change will be available for the frequency calculation below.

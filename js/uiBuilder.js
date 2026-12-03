@@ -111,6 +111,7 @@ export function createPillSlider(options) {
     let lastCommittedText = String(options.initialValue); // Store the text that led to currentValue
     let isEditing = false;
     let isDragging = false;
+    let didDragMove = false; // true if the last mousedown turned into an actual drag
     let dragStartX, dragStartValue;
 
     const updateNoteHint = () => {
@@ -178,12 +179,14 @@ export function createPillSlider(options) {
 
         const commitAndExit = () => {
             if (!isEditing) return;
+            // Clear the flag BEFORE removing the input: removal fires 'blur', which calls
+            // commitAndExit again and would otherwise try to remove the element twice.
+            isEditing = false;
             const textVal = inputElement.value; // Get the text value
-            
-            pillElement.removeChild(inputElement);
+
+            inputElement.remove();
             valueDisplayElement.style.display = '';
             noteHintElement.style.display = ''; // Show note hint again
-            isEditing = false;
             pillElement.classList.remove('editing');
             // Pass textVal to updateValue for parsing
             updateValue(currentValue, true, textVal); // Pass text for parsing, current value as fallback if text is bad
@@ -200,7 +203,8 @@ export function createPillSlider(options) {
         });
     };
 
-    pillElement.addEventListener('click', (e) => { /* ... same ... */
+    pillElement.addEventListener('click', (e) => {
+        if (didDragMove) { didDragMove = false; return; } // Releasing a drag is not a click-to-edit
         if (e.target === labelElement || e.target === valueDisplayElement || e.target === pillElement || e.target === noteHintElement) {
             enterEditMode();
         }
@@ -209,6 +213,7 @@ export function createPillSlider(options) {
          if (isEditing || e.button !== 0) return;
         e.stopPropagation();
         isDragging = true;
+        didDragMove = false;
         dragStartX = e.clientX;
         dragStartValue = currentValue;
         document.body.classList.add('pill-dragging', 'no-select');
@@ -216,6 +221,8 @@ export function createPillSlider(options) {
         const handleMouseMove = (moveEvent) => {
             if (!isDragging) return;
             const dx = moveEvent.clientX - dragStartX;
+            if (!didDragMove && Math.abs(dx) < 3) return; // Ignore jitter so a plain click still edits
+            didDragMove = true;
             let sensitivityFactor = options.step || 0.01; 
             if (options.max !== undefined && options.min !== undefined && (options.max - options.min) > 0) {
                 sensitivityFactor = (options.max - options.min) / 200; 
@@ -231,8 +238,8 @@ export function createPillSlider(options) {
             document.body.classList.remove('pill-dragging', 'no-select');
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
-            // Commit the final numeric value. lastCommittedText was updated during drag.
-            updateValue(currentValue, true, lastCommittedText); 
+            // Commit the final numeric value only if the value was actually dragged.
+            if (didDragMove) updateValue(currentValue, true, lastCommittedText);
         };
         document.addEventListener('mousemove', handleMouseMove);
         document.addEventListener('mouseup', handleMouseUp);
