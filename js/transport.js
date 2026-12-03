@@ -14,7 +14,8 @@
 //     (the scale) is kept, so the discarded span shows as "stale" on the timeline.
 //
 // How nodes take part (optional fields on a node definition):
-//   timeBased: true            -> onAnimate(node, simTime, dt) runs while live-playing, on the shared clock.
+//   timeBased: true            -> onAnimate(node, simTime, dt) runs while live-playing, once per fixed
+//                                 SIM_STEP (dt = SIM_STEP), on the shared clock.
 //   timeState: ['key', ...]    -> state keys that change over time: recorded per frame, restored on
 //                                 scrub/replay, reset to defaultState on Reset. Other keys (settings) are
 //                                 left as the user set them.
@@ -32,6 +33,11 @@ export const MODE_PLAYING = 'playing';
 export const MODE_PAUSED = 'paused';
 
 const MAX_FRAME_DT = 0.1;          // clamp long frames (background tab) so nodes don't jump
+// The simulation advances in fixed steps, independent of the display's frame rate: a slow or uneven
+// frame runs several steps, so recorded data is evenly and finely sampled (smooth plots) and a run gives
+// the same results on any machine.
+export const SIM_STEP = 1 / 120;
+const MAX_STEPS_PER_FRAME = Math.ceil(MAX_FRAME_DT / SIM_STEP);
 const MAX_RECORDED_SECONDS = 600;  // cache keeps at most the last 10 minutes
 export const MIN_VIEW_SECONDS = 5; // the timeline always shows at least this much
 
@@ -39,6 +45,7 @@ let mode = MODE_STOPPED;
 let simTime = 0;
 let maxReached = 0;                // furthest simTime since Reset (timeline scale)
 let lastRealTime = null;
+let accumulator = 0;               // real time not yet simulated (less than one SIM_STEP)
 let frames = [];                   // cache: [{ t, s: { nodeId: { key: value } } }], sorted by t
 const listeners = new Set();
 
@@ -59,7 +66,7 @@ export function getTimelineInfo() {
 }
 /** True while playing back recorded frames (behind the end of the cache). */
 export function isReplaying() {
-    return mode === MODE_PLAYING && frames.length > 0 && simTime < frames[frames.length - 1].t;
+    return mode === MODE_PLAYING && frames.length > 0 && simTime < frames[frames.length - 1].t - TIME_EPS;
 }
 
 /** Subscribe to transport changes (mode, time, cache). Returns an unsubscribe fn. */
@@ -77,6 +84,7 @@ export function play() {
     }
     mode = MODE_PLAYING;
     lastRealTime = null;
+    accumulator = 0;
     setAudioShouldRun(true);
     notify();
 }
@@ -97,6 +105,7 @@ export function reset() {
     maxReached = 0;
     frames = [];
     lastRealTime = null;
+    accumulator = 0;
     setAudioShouldRun(false);
     nodes.forEach(resetNode);
     triggerEvaluation();
@@ -112,6 +121,7 @@ export function seek(t) {
     const target = Math.max(start, Math.min(end, t));
     simTime = target;
     lastRealTime = null;
+    accumulator = 0;
     restoreFrame(frames[indexAtOrBefore(target)]);
     notify();
 }
@@ -131,46 +141,60 @@ export function jumpToEnd() { if (frames.length) seek(frames[frames.length - 1].
 // Called by animationEngine every frame
 // ---------------------------------------------------------------------------
 /**
- * Advances the clock and decides how this frame is produced.
- * Returns { playing, replay, dt, simTime }:
- *   replay = true  -> state was restored from the cache for simTime; don't simulate.
- *   replay = false -> simulate live with dt (when playing).
+ * Called once per animation frame. Decides how the frame is produced:
+ *   { playing: false }                 -> nothing advances
+ *   { playing, replay: true }          -> behind the end of the cache: the clock moved by real time and the
+ *                                         recorded state for simTime has been restored; don't simulate
+ *   { playing, replay: false, steps }  -> simulate `steps` fixed steps of SIM_STEP: for each, call stepClock(),
+ *                                         animate + evaluate, then recordStep()
  */
 export function beginFrame(realTimeSeconds) {
-    if (mode !== MODE_PLAYING) { lastRealTime = realTimeSeconds; return { playing: false, replay: false, dt: 0, simTime }; }
+    if (mode !== MODE_PLAYING) { lastRealTime = realTimeSeconds; return { playing: false, replay: false, steps: 0, simTime }; }
     const realDt = lastRealTime === null ? 0 : Math.min(MAX_FRAME_DT, Math.max(0, realTimeSeconds - lastRealTime));
     lastRealTime = realTimeSeconds;
 
     const cacheEnd = frames.length ? frames[frames.length - 1].t : 0;
-    const wasReplaying = simTime < cacheEnd;
-    simTime += realDt;
-
-    if (wasReplaying) {
-        if (simTime < cacheEnd) {
+    if (simTime < cacheEnd - TIME_EPS) {
+        if (simTime + realDt < cacheEnd - TIME_EPS) {
+            simTime += realDt;
             restoreFrame(frames[indexAtOrBefore(simTime)]);
-            return { playing: true, replay: true, dt: realDt, simTime };
+            return { playing: true, replay: true, steps: 0, simTime };
         }
-        // Crossed the end of the cache this frame: continue live from the last recorded state.
+        // Crossing the end of the cache: continue live from the last recorded state.
+        accumulator = simTime + realDt - cacheEnd;
+        simTime = cacheEnd;
         restoreFrame(frames[frames.length - 1]);
-        return { playing: true, replay: false, dt: simTime - cacheEnd, simTime };
+    } else {
+        accumulator += realDt;
     }
-    return { playing: true, replay: false, dt: realDt, simTime };
+    let steps = Math.floor(accumulator / SIM_STEP + 1e-9);
+    if (steps > MAX_STEPS_PER_FRAME) { steps = MAX_STEPS_PER_FRAME; accumulator = 0; }
+    else accumulator = Math.max(0, accumulator - steps * SIM_STEP);
+    return { playing: true, replay: false, steps, simTime };
 }
 
-/** Records the current time-varying state (after nodes animated + evaluated) when simulating live. */
-export function endFrame(frameInfo) {
+/** Advances the simulation clock by one fixed step (live simulation only). Returns the new simTime. */
+export function stepClock() {
+    simTime += SIM_STEP;
+    return simTime;
+}
+
+/** Records the current time-varying state as a cache frame (after a step was animated + evaluated). */
+export function recordStep() {
     if (mode !== MODE_PLAYING) return;
-    if (!frameInfo.replay) {
-        const last = frames[frames.length - 1];
-        if (last && last.t >= simTime) last.s = captureState();
-        else frames.push({ t: simTime, s: captureState() });
-        if (simTime > maxReached) maxReached = simTime;
-        // Trim old frames in chunks so the cache doesn't grow forever.
-        if (frames.length > 1 && simTime - frames[0].t > MAX_RECORDED_SECONDS + 10) {
-            frames = frames.slice(indexAtOrBefore(simTime - MAX_RECORDED_SECONDS));
-        }
+    const last = frames[frames.length - 1];
+    if (last && last.t >= simTime) last.s = captureState();
+    else frames.push({ t: simTime, s: captureState() });
+    if (simTime > maxReached) maxReached = simTime;
+    // Trim old frames in chunks so the cache doesn't grow forever.
+    if (frames.length > 1 && simTime - frames[0].t > MAX_RECORDED_SECONDS + 10) {
+        frames = frames.slice(indexAtOrBefore(simTime - MAX_RECORDED_SECONDS));
     }
-    notify();
+}
+
+/** End of an animation frame: tell the UI. */
+export function endFrame() {
+    if (mode === MODE_PLAYING) notify();
 }
 
 // ---------------------------------------------------------------------------
@@ -179,12 +203,13 @@ export function endFrame(frameInfo) {
 onUserEdit(() => {
     if (!frames.length) return;
     const end = frames[frames.length - 1].t;
-    if (simTime >= end) return; // already at the live edge: nothing to invalidate
+    if (simTime >= end - TIME_EPS) return; // already at the live edge: nothing to invalidate
     const i = indexAtOrBefore(simTime);
     frames.length = i + 1;
     // Continue exactly from the kept frame so the new run is consistent with the recording before it.
     simTime = frames[i].t;
     lastRealTime = null;
+    accumulator = 0;
     notify();
 });
 
@@ -250,11 +275,13 @@ function redrawUnrecordedNode(node, dt) {
     try { def.onAnimate(node, simTime, dt); } catch (e) { console.error(`onAnimate failed for ${node.type}`, e); }
 }
 
+const TIME_EPS = 1e-6; // step times are sums of SIM_STEP and carry tiny float error (5.000000000000038)
+
 function indexAtOrBefore(t) {
     let lo = 0, hi = frames.length - 1, ans = 0;
     while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        if (frames[mid].t <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+        if (frames[mid].t <= t + TIME_EPS) { ans = mid; lo = mid + 1; } else hi = mid - 1;
     }
     return ans;
 }

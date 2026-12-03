@@ -451,7 +451,7 @@ function _plotterYRange(node, startTime, endTime) {
     let lo = Infinity, hi = -Infinity;
     st.dataChannels.forEach(ch => {
         const h = ch.history;
-        const end = _plotIndexAtOrBefore(h, endTime + 1e-9);
+        const end = _plotIndexAtOrBefore(h, endTime + 1e-6);
         for (let i = Math.max(0, _plotIndexAtOrBefore(h, startTime)); i <= end; i++) {
             const v = h[i].value; if (v < lo) lo = v; if (v > hi) hi = v;
         }
@@ -513,7 +513,7 @@ function _plotterDraw(node, now) {
     ctx.beginPath(); ctx.rect(padL, padT - 2, pw, ph + 4); ctx.clip();
     st.dataChannels.forEach((ch, i) => {
         const hist = ch.history;
-        const end = _plotIndexAtOrBefore(hist, now + 1e-9);
+        const end = _plotIndexAtOrBefore(hist, now + 1e-6);
         if (end < 0) { ch.lastValue = undefined; return; }
         let start = _plotIndexAtOrBefore(hist, t0);
         if (start < 0) start = 0;
@@ -1466,15 +1466,15 @@ export const nodeDefinitions = {
             const h = node.inputs[idx];
             if (!h) { ch.history = []; return; }
             const hist = ch.history;
-            if (live && hist.length && hist[hist.length - 1].time > now - 1e-9) {
-                ch.history = hist.slice(0, _plotIndexAtOrBefore(hist, now - 1e-9) + 1);
+            if (live && hist.length && hist[hist.length - 1].time > now - 1e-6) {
+                ch.history = hist.slice(0, _plotIndexAtOrBefore(hist, now - 1e-6) + 1);
             }
             let v = h.value;
             if (typeof v === 'boolean') v = v ? 1 : 0;
             if (typeof v === 'number' && !isNaN(v)) {
                 const last = ch.history[ch.history.length - 1];
-                if (!last || last.time < now - 1e-9) ch.history.push({ time: now, value: v });
-                else if (live && Math.abs(last.time - now) <= 1e-9) last.value = v;
+                if (!last || last.time < now - 1e-6) ch.history.push({ time: now, value: v });
+                else if (live && Math.abs(last.time - now) <= 1e-6) last.value = v;
             }
             if (ch.history.length && ch.history[0].time < keepFrom) ch.history = ch.history.filter(p => p.time >= keepFrom);
         });

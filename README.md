@@ -56,6 +56,9 @@ Each node type is an entry in `nodeDefinitions` (`js/nodeDefinitions.js`). Conve
 The timeline docked at the bottom of the workspace controls one simulation clock (`js/transport.js`, UI in `js/transportBar.js`):
 
 - **Play / Pause** (Space). Time-based nodes only advance while playing; audio only runs while playing.
+- **Fixed-rate simulation**: the simulation steps at exactly 120 Hz (`SIM_STEP` in `transport.js`), running several
+  steps per display frame when frames are slow. Recorded data is evenly sampled and runs are reproducible
+  regardless of the machine's frame rate.
 - **Scale**: the ruler spans 0 → the furthest time simulated so far (at least 5 s). It stretches as a run goes
   further and is kept when you rewind. Only **Reset** shrinks it.
 - **Cache**: every live frame is recorded (purple bar). ←/→ step one frame, Home/End (or Shift+←/→) jump to start/end.
@@ -78,7 +81,7 @@ already do this. Custom controls in a node should call it too.
 
 Making a node time-based (fields on its definition):
 ```js
-timeBased: true,                       // onAnimate(node, simTime, dt) runs only while playing, on the shared clock
+timeBased: true,                       // onAnimate(node, simTime, dt) runs only while playing, once per 1/120 s step
 timeState: ['phase', 'outputValue'],   // values that change over time: recorded, restored on scrub, reset to defaultState on Reset
 onTransportReset(node) { ... },        // optional extra work on Reset (apply offset, roll new random values)
 ```

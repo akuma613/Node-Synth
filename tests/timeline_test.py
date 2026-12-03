@@ -52,13 +52,22 @@ with sync_playwright() as p:
     # 3. play from rewound point = replay of identical values, playhead moving forward
     pg.evaluate("rec.length = 0; window.recOn = true"); pg.keyboard.press('Space'); pg.wait_for_timeout(1500); pg.keyboard.press('Space'); pg.evaluate("window.recOn = false")
     rep = pg.evaluate("rec.filter(x => x.replay)")
-    import bisect
-    lt = [s['t'] for s in live]
-    def recorded_at(t):  # frame at or before t
-        return live[max(0, bisect.bisect_right(lt, t) - 1)]
-    bad = [(s['t'], s['l'], recorded_at(s['t'])['l']) for s in rep if abs(s['l'] - recorded_at(s['t'])['l']) > 1e-9 or abs(s['r'] - recorded_at(s['t'])['r']) > 1e-9]
+    # Compare at identical simulation steps: replay restores the recorded step at or before t, so every
+    # replay sample taken exactly on a step that was also sampled live must match it exactly.
+    import math
+    STEP = 1 / 120
+    live_by_step = {round(s['t'] / STEP): s for s in live}
+    matched = 0; bad = []
+    step_of = lambda t: math.floor((t + 1e-6) / STEP)   # same tolerance the transport uses
+    for s in rep:
+        k = step_of(s['t'])
+        if k not in live_by_step: continue
+        ref = live_by_step[k]; matched += 1
+        if abs(s['l'] - ref['l']) > 1e-9 or abs(s['r'] - ref['r']) > 1e-9: bad.append((s['t'], s['l'], ref['l']))
+    off = [s for s in rep if abs(s['l'] - (math.sin(2 * math.pi * (step_of(s['t']) * STEP)) + 1) / 2) > 1e-6]
     check('replay: playhead moves forward through existing time', len(rep) > 20 and rep[-1]['t'] > rep[0]['t'] + 1.0, f"{len(rep)} frames {rep[0]['t']:.2f}->{rep[-1]['t']:.2f}" if rep else 'none')
-    check('replay: values identical to the original run (incl. random)', not bad, json.dumps(bad[:3]))
+    check('replay: values identical to the original run at the same steps (incl. random)', matched > 5 and not bad, f"{matched} matched; " + json.dumps(bad[:3]))
+    check('replay: LFO value always equals the recorded step at or before the playhead', not off, json.dumps(off[:2]))
     i4 = I()
     check('replay: cache and scale untouched', i4['cacheEnd'] == i2['cacheEnd'] and i4['viewEnd'] == i2['viewEnd'])
 
