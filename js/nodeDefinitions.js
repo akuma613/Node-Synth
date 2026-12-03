@@ -24,84 +24,79 @@ import {
 } from './utils.js'; // Adjust path if necessary
 
 // --- GLOBAL HELPER FUNCTIONS & CONSTANTS FOR NODE DEFINITIONS ---
-// For Beat Sequencer Node
+// ---------------------------------------------------------------------------
+// Beat Sequencer helpers
+// Layout: one line per row = [value input dot] [row value] [step cells ...] [row output dot],
+// a step-number header above, and compact controls below. Click or drag across cells to paint.
+// ---------------------------------------------------------------------------
+let _seqPaint = null; // { node, value } while click-dragging across cells
+document.addEventListener('mouseup', () => { if (_seqPaint) { document.body.classList.remove('no-select'); _seqPaint = null; } });
+
+function _seqSetCell(node, r, c, value) {
+    if (!!node.state.gridData[r]?.[c] === value) return;
+    const grid = node.state.gridData.map(row => [...row]);
+    grid[r][c] = value;
+    node.updateState({ gridData: grid });
+}
+
 function _refreshSequencerVisibility(node) {
     const rows = node.state.rows;
     const connManager = window.appModules?.connectionManager;
-
-    // 1. Hide/Show Input Rows (PillSliders)
-    if (node.internalElements.rowUIs) {
-        for (let i = 0; i < 16; i++) {
-            const uiObj = node.internalElements.rowUIs[i];
-            if (uiObj && uiObj.rowElement) {
-                const isVisible = i < rows;
-                uiObj.rowElement.style.display = isVisible ? 'flex' : 'none';
-                
-                // If hidden, cut any wires connected to it
-                if (!isVisible) {
-                    const inHandle = node.inputs.find(h => h.paramKey === `rowVal_${i}`);
-                    if (inHandle && connManager?.removeConnectionsForHandle) {
-                        connManager.removeConnectionsForHandle(inHandle.id);
-                    }
-                }
-            }
+    (node.internalElements.rowLines || []).forEach((line, i) => {
+        const visible = i < rows;
+        line.style.display = visible ? 'flex' : 'none';
+        if (!visible) { // a hidden row can't stay wired
+            const inH = node.inputs.find(h => h.paramKey === `rowVal_${i}`);
+            const outH = node.outputs.find(h => h._internalId === `seq_out_${i}`);
+            [inH, outH].forEach(h => { if (h) connManager?.removeConnectionsForHandle(h.id); });
         }
-    }
-
-    // 2. Hide/Show Output Handles
-    for (let i = 0; i < 16; i++) {
-        const outH = node.outputs.find(h => h._internalId === `seq_out_${i}`);
-        if (outH && outH.wrapperElement) {
-            const isVisible = i < rows;
-            outH.wrapperElement.style.display = isVisible ? 'flex' : 'none';
-            
-            if (!isVisible && connManager?.removeConnectionsForHandle) {
-                connManager.removeConnectionsForHandle(outH.id);
-            }
-        }
-    }
+    });
+    connManager?.updateConnectionsForNodeMovement(node.id);
 }
 
 function _rebuildSequencerGrid(node) {
-    const container = node.internalElements.gridContainer;
-    if (!container) return;
-    
-    container.innerHTML = '';
-    container.style.display = 'grid';
-    container.style.gridTemplateColumns = `repeat(${node.state.steps}, 1fr)`;
-    container.style.gap = '2px';
-    container.style.marginTop = '10px';
-    container.style.backgroundColor = 'var(--bg-deep)';
-    container.style.border = '1px solid var(--border)';
-    container.style.padding = '4px';
-    container.style.borderRadius = '4px';
+    const el = node.internalElements;
+    if (!el.rowLines) return;
+    const steps = node.state.steps;
+    const cols = `repeat(${steps}, minmax(0, 1fr))`;
+    // Wider node for more steps, so cells stay a comfortable size.
+    node.element.style.width = `${Math.max(280, Math.min(900, 104 + steps * 22))}px`;
 
-    node.internalElements.gridCells = [];
-
-    // Only render the visible rows
-    for (let r = 0; r < node.state.rows; r++) {
-        node.internalElements.gridCells[r] = [];
-        for (let c = 0; c < node.state.steps; c++) {
-            const cell = document.createElement('div');
-            cell.className = 'sequencer-cell';
-            cell.style.aspectRatio = '1 / 1';
-            cell.style.borderRadius = '2px';
-            cell.style.cursor = 'pointer';
-            cell.style.boxSizing = 'border-box';
-            cell.style.border = '1px solid var(--border)';
-
-            cell.addEventListener('mousedown', () => {
-                notifyUserEdit('sequencer-cell');
-                const newGrid = node.state.gridData.map(row => [...row]);
-                newGrid[r][c] = !newGrid[r][c];
-                node.updateState({ gridData: newGrid });
-            });
-
-            container.appendChild(cell);
-            node.internalElements.gridCells[r].push(cell);
-        }
+    el.header.style.gridTemplateColumns = cols;
+    el.header.innerHTML = '';
+    el.headerCells = [];
+    for (let c = 0; c < steps; c++) {
+        const h = document.createElement('div');
+        h.className = 'seq-step-label';
+        h.textContent = c % 4 === 0 ? String(c + 1) : '';
+        el.header.appendChild(h);
+        el.headerCells.push(h);
     }
+
+    el.gridCells = [];
+    el.rowLines.forEach((line, r) => {
+        const cellsEl = line.querySelector('.seq-cells');
+        cellsEl.style.gridTemplateColumns = cols;
+        cellsEl.innerHTML = '';
+        el.gridCells[r] = [];
+        for (let c = 0; c < steps; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'sequencer-cell' + (Math.floor(c / 4) % 2 ? ' alt-beat' : '');
+            cell.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation(); e.preventDefault(); // paint, don't drag the node
+                notifyUserEdit('sequencer-cell');
+                _seqPaint = { node, value: !node.state.gridData[r]?.[c] };
+                document.body.classList.add('no-select');
+                _seqSetCell(node, r, c, _seqPaint.value);
+            });
+            cell.addEventListener('mouseenter', () => { if (_seqPaint?.node === node) _seqSetCell(node, r, c, _seqPaint.value); });
+            cellsEl.appendChild(cell);
+            el.gridCells[r].push(cell);
+        }
+    });
     node.updateDisplay();
+    window.appModules?.connectionManager?.updateConnectionsForNodeMovement(node.id);
 }
 // Sets the sequencer to `step` and recomputes its row outputs. Returns true if any output changed.
 function _applySequencerStep(node, step, extraState = {}, forceEvaluate = false) {
@@ -4101,136 +4096,117 @@ export const nodeDefinitions = {
             ]
         },
         buildUI: (node, contentEl) => {
-            const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
+            const el = node.internalElements;
 
-            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
-                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
+            // --- Grid: header + one line per row ---
+            const grid = document.createElement('div');
+            grid.className = 'seq-grid';
+            el.header = document.createElement('div');
+            el.header.className = 'seq-header';
+            const headerLine = document.createElement('div');
+            headerLine.className = 'seq-header-line';
+            const spacer = document.createElement('div'); spacer.className = 'seq-val-spacer'; spacer.textContent = 'value';
+            headerLine.append(spacer, el.header);
+            grid.appendChild(headerLine);
 
-            // Tempo & Play/Pause
-            node.internalElements.tempoPill = createPillSliderWithHandleRow("Tempo", 'tempo', node.state.tempo, 10, 960, 1, 0);
-            node.internalElements.offsetPill = createPillSliderWithHandleRow("Offset", 'offset', node.state.offset, 0, 31, 1, 0);
-
-            node.internalElements.playToggleButton = createButton(
-                node.state.isPlaying ? "Pause" : "Play",
-                () => { node.updateState({ isPlaying: node.state.isPlaying ? 0 : 1 }); }
-            );
-            
-            const playRow = document.createElement('div');
-            playRow.className = 'inline-controls button-container-row';
-            const playHandleElement = document.createElement('div');
-            playHandleElement.id = Node.getDomHandleId(node.id, 'input', 'isPlaying');
-            playHandleElement.classList.add('handle', 'handle-input');
-            playRow.appendChild(playHandleElement);
-            
-            const btnWrapper = document.createElement('div');
-            btnWrapper.style.flexGrow = "1"; btnWrapper.style.display = "flex";
-            btnWrapper.appendChild(node.internalElements.playToggleButton);
-            playRow.appendChild(btnWrapper);
-            contentEl.appendChild(playRow);
-
-            // Grid Dimensions
-            node.internalElements.rowsInput = createNumberInput(node.state.rows, 1, 1, 16, (e) => {
-                node.updateState({ rows: Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 1)) });
-            });
-            createLabeledControlRow("Rows:", node.internalElements.rowsInput);
-
-            node.internalElements.stepsInput = createNumberInput(node.state.steps, 1, 1, 32, (e) => {
-                node.updateState({ steps: Math.max(1, Math.min(32, parseInt(e.target.value, 10) || 1)) });
-            });
-            createLabeledControlRow("Steps:", node.internalElements.stepsInput);
-
-            // Pre-create all 16 row pill sliders
-            node.internalElements.rowUIs = [];
+            el.rowLines = [];
+            el.rowUIs = [];
             for (let i = 0; i < 16; i++) {
-                const pill = createPillSliderWithHandleRow(`R${i+1} Val`, `rowVal_${i}`, node.state[`rowVal_${i}`], undefined, undefined, 0.1, 2);
-                // { pillWidget, rowElement } is the shape _refreshSequencerVisibility and onStateUpdate expect.
-                node.internalElements.rowUIs.push({ pillWidget: pill, rowElement: pill.parentElement });
+                const line = document.createElement('div');
+                line.className = 'inline-controls seq-row';
+                line.appendChild(createParamHandle(node, `rowVal_${i}`)); // value input dot (left edge)
+                const pill = createPillSlider({
+                    labelText: '', initialValue: node.state[`rowVal_${i}`], step: 0.1, valuePrecision: 2,
+                    onChange: (v) => node.updateState({ [`rowVal_${i}`]: v }),
+                });
+                pill.classList.add('seq-val');
+                pill.title = `Row ${i + 1} value (drag or click to type)`;
+                line.appendChild(pill);
+                const cells = document.createElement('div');
+                cells.className = 'seq-cells';
+                line.appendChild(cells);
+                grid.appendChild(line);
+                el.rowLines.push(line);
+                el.rowUIs.push({ pillWidget: pill, rowElement: line });
             }
+            contentEl.appendChild(grid);
 
-            // Grid UI Container
-            node.internalElements.gridContainer = document.createElement('div');
-            contentEl.appendChild(node.internalElements.gridContainer);
+            // --- Controls: play, tempo, offset (each with an input dot), then rows/steps ---
+            el.playToggleButton = createParamButtonRow(node, contentEl, 'isPlaying',
+                (st) => (st.isPlaying ? '❚❚  Playing' : '▶  Paused'),
+                () => node.updateState({ isPlaying: node.state.isPlaying ? 0 : 1 }));
+            el.playToggleButton.classList.add('seq-play');
+            el.tempoPill = createParamPillRow(node, contentEl, 'Tempo', 'tempo', node.state.tempo, 10, 960, 1, 0);
+            el.offsetPill = createParamPillRow(node, contentEl, 'Offset (steps)', 'offset', node.state.offset, 0, 31, 1, 0);
+            const dims = document.createElement('div');
+            dims.className = 'seq-dims';
+            _buildCountStepper(node, dims, 'rows', 1, 16, 'Rows');
+            _buildCountStepper(node, dims, 'steps', 1, 32, 'Steps');
+            contentEl.appendChild(dims);
         },
         onCreate: (node, sourceNodeData) => {
             // Guarantee a 16x32 backing grid so data is never lost when resizing
-            let initGrid = Array.from({length: 16}, () => Array(32).fill(false)); 
-            
+            const initGrid = Array.from({ length: 16 }, () => Array(32).fill(false));
             if (sourceNodeData?.gridData) {
-                for(let r=0; r<sourceNodeData.gridData.length; r++) {
-                    for(let c=0; c<sourceNodeData.gridData[r].length; c++) {
-                        if (initGrid[r] && initGrid[r][c] !== undefined) {
-                            initGrid[r][c] = sourceNodeData.gridData[r][c];
-                        }
-                    }
-                }
+                sourceNodeData.gridData.forEach((row, r) => row.forEach((v, c) => {
+                    if (initGrid[r] && initGrid[r][c] !== undefined) initGrid[r][c] = v;
+                }));
             }
+            node.updateState({ gridData: initGrid, gateOutputs: Array(16).fill(0), activeChannels: 0, currentStep: 0, _stepPhase: 0 }, { evaluate: false });
 
-            node.updateState({ 
-                gridData: initGrid,
-                gateOutputs: Array(16).fill(0),
-                activeChannels: 0,
-                currentStep: 0,
-                _stepPhase: 0
-            }, { evaluate: false });
-
-            // Using requestAnimationFrame to ensure the engine has built the output wrapper elements
-            requestAnimationFrame(() => {
-                _refreshSequencerVisibility(node);
-                _rebuildSequencerGrid(node);
+            // Move each row's output dot onto the right end of its grid line (the engine created them in
+            // the outputs list); hovering it still shows "Row N".
+            node.outputs.forEach(h => {
+                const m = /^seq_out_(\d+)$/.exec(h._internalId || '');
+                if (!m) return;
+                const line = node.internalElements.rowLines[+m[1]];
+                h.element.classList.add('seq-row-out');
+                h.wrapperElement?.remove();
+                h.wrapperElement = line;
+                line.appendChild(h.element);
             });
+            _refreshSequencerVisibility(node);
+            _rebuildSequencerGrid(node);
         },
         onStateUpdate: (node, oldState, newState) => {
-            // Rebuild grid / show-hide rows if dimensions changed
-            if (oldState.rows !== newState.rows || oldState.steps !== newState.steps) {
-                _refreshSequencerVisibility(node);
+            const el = node.internalElements;
+            if (oldState.rows !== newState.rows) _refreshSequencerVisibility(node);
+            if (oldState.steps !== newState.steps) {
                 _rebuildSequencerGrid(node);
+                if (newState.currentStep >= newState.steps) _applySequencerStep(node, 0);
             }
-
-            // Sync pill widgets if driven by handles
-            if (node.internalElements.rowUIs) {
-                for (let i = 0; i < 16; i++) {
-                    const paramKey = `rowVal_${i}`;
-                    const uiPill = node.internalElements.rowUIs[i]?.pillWidget;
-                    if (uiPill && uiPill.updatePillValue && newState[paramKey] !== oldState[paramKey]) {
-                        uiPill.updatePillValue(newState[paramKey]);
-                    }
-                }
+            for (let i = 0; i < 16; i++) {
+                const k = `rowVal_${i}`;
+                if (newState[k] !== oldState[k]) el.rowUIs?.[i]?.pillWidget?.updatePillValue(newState[k]);
             }
-
-            // Sync static UI
-            if (node.internalElements.tempoPill?.updatePillValue && newState.tempo !== oldState.tempo) {
-                node.internalElements.tempoPill.updatePillValue(newState.tempo);
-            }
-            if (node.internalElements.offsetPill?.updatePillValue && newState.offset !== oldState.offset) {
-                node.internalElements.offsetPill.updatePillValue(newState.offset);
-            }
+            if (newState.tempo !== oldState.tempo) el.tempoPill?.updatePillValue(newState.tempo);
+            if (newState.offset !== oldState.offset) el.offsetPill?.updatePillValue(newState.offset);
             // While stopped, a new offset moves the starting step right away; during a run it applies from the next Reset.
-            if (newState.offset !== oldState.offset && getMode() === MODE_STOPPED) {
-                node.definition.onTransportReset(node);
-            }
-            if (node.internalElements.playToggleButton) {
-                node.internalElements.playToggleButton.textContent = newState.isPlaying ? "Pause" : "Play";
-                if(newState.isPlaying) node.internalElements.playToggleButton.classList.add('active-toggle'); 
-                else node.internalElements.playToggleButton.classList.remove('active-toggle');
-            }
-
+            if (newState.offset !== oldState.offset && getMode() === MODE_STOPPED) node.definition.onTransportReset(node);
             node.updateDisplay();
         },
         updateDisplay: (node) => {
-            if (!node.internalElements.gridCells) return;
-
-            for (let r = 0; r < node.state.rows; r++) {
-                if (!node.internalElements.gridCells[r]) continue;
-                for (let c = 0; c < node.state.steps; c++) {
-                    const cell = node.internalElements.gridCells[r][c];
+            const el = node.internalElements;
+            const st = node.state;
+            if (el.playToggleButton) {
+                el.playToggleButton.textContent = st.isPlaying ? '❚❚  Playing' : '▶  Paused';
+                el.playToggleButton.classList.toggle('active-toggle', !!st.isPlaying);
+            }
+            if (el.rowsCount) el.rowsCount.textContent = st.rows;
+            if (el.stepsCount) el.stepsCount.textContent = st.steps;
+            if (!el.gridCells) return;
+            const playhead = st.isPlaying === 1 ? st.currentStep : -1;
+            (el.headerCells || []).forEach((h, c) => h.classList.toggle('playhead', c === playhead));
+            for (let r = 0; r < st.rows; r++) {
+                const row = el.gridCells[r];
+                if (!row) continue;
+                for (let c = 0; c < st.steps; c++) {
+                    const cell = row[c];
                     if (!cell) continue;
-
-                    const isActive = node.state.gridData[r]?.[c] || false;
-                    const isCurrentStep = (c === node.state.currentStep && node.state.isPlaying === 1);
-
-                    // Off cells are dark so the active steps stand out; the playhead column is lifted slightly.
-                    cell.style.backgroundColor = isActive ? 'var(--state-true)' : (isCurrentStep ? 'var(--control-hover)' : 'var(--control)');
-                    cell.style.border = isCurrentStep ? '2px solid var(--text)' : '1px solid var(--border)';
+                    const on = !!st.gridData[r]?.[c];
+                    cell.classList.toggle('on', on);
+                    cell.classList.toggle('playhead', c === playhead);
+                    cell.classList.toggle('firing', on && c === playhead);
                 }
             }
         },

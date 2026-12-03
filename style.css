@@ -530,8 +530,44 @@ body.pill-dragging { cursor: ew-resize !important; }
 
 /* ---------- 8. Node-specific bits ---------------------------------------- */
 .switch-active-indicator { color: var(--type-bool); font-weight: 700; }
-.sequencer-cell { transition: background-color 0.05s linear, filter 0.1s; border-radius: 3px !important; }
-.sequencer-cell:hover { filter: brightness(1.2); }
+/* Beat Sequencer: grid-first layout (one line per row: value dot, value, cells, output dot) */
+.node[data-type="beat_sequencer"] { max-width: none; }
+.seq-grid { display: flex; flex-direction: column; gap: 3px; position: relative; padding: 2px 0 4px; }
+.seq-grid::before { /* inset panel behind the cells */
+    content: ""; position: absolute; z-index: 0;
+    left: 50px; right: -2px; top: -2px; bottom: 0;
+    background: var(--bg-deep); border: 1px solid var(--border); border-radius: var(--radius-control);
+}
+.seq-header-line, .node-specific-content .inline-controls.seq-row { display: flex; align-items: center; gap: 6px; position: relative; z-index: 1; padding: 0; min-height: 0; }
+.seq-val-spacer { width: 44px; flex-shrink: 0; font-size: 9.5px; color: var(--text-dim); text-align: center; letter-spacing: 0.04em; }
+.seq-header { flex: 1; display: grid; gap: 3px; padding: 0 4px; }
+.seq-step-label { font: 9.5px var(--font-mono); color: var(--text-dim); text-align: left; height: 13px; border-bottom: 2px solid transparent; }
+.seq-step-label.playhead { border-bottom-color: var(--accent); color: var(--text); }
+.seq-cells { flex: 1; display: grid; gap: 3px; padding: 0 4px; }
+.sequencer-cell {
+    aspect-ratio: 1 / 1; min-height: 12px; border-radius: 3px; cursor: pointer; box-sizing: border-box;
+    background: var(--control); border: 1px solid transparent;
+    transition: background-color 0.06s linear, transform 0.06s ease;
+}
+.sequencer-cell.alt-beat { background: var(--surface-raised); }
+.sequencer-cell:hover { border-color: var(--text-dim); }
+.sequencer-cell.playhead { background: var(--control-hover); border-color: var(--text-dim); }
+.sequencer-cell.on { background: var(--state-true); }
+.sequencer-cell.on.alt-beat { background: var(--state-true); filter: saturate(0.85) brightness(0.92); }
+.sequencer-cell.firing { background: var(--accent) !important; filter: none; transform: scale(1.06); box-shadow: 0 0 6px var(--accent); }
+/* compact row value (the pill), and the row output dot on the right edge */
+.node-specific-content .seq-row .pill-slider-wrapper.seq-val { width: 44px; flex: 0 0 44px; }
+.seq-row .seq-val .pill-slider { height: 20px; padding: 0 6px; justify-content: center; }
+.seq-row .seq-val .pill-slider-label { display: none; }
+.seq-row .seq-val .pill-slider-value { font-size: 10.5px; }
+.node-specific-content .inline-controls.seq-row > .handle.handle-input { left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2)); }
+.seq-row > .handle.seq-row-out {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    right: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2));
+}
+.node-specific-content button.seq-play { font-size: 11px; letter-spacing: 0.02em; }
+.seq-dims { display: flex; gap: 10px; }
+.seq-dims .count-row { flex: 1; }
 
 .node .visual-keyboard-container {
     flex-wrap: wrap !important;
