@@ -126,7 +126,6 @@ function _applySequencerStep(node, step, extraState = {}, forceEvaluate = false)
 // Trace colours are looked up at draw time so they follow the active theme.
 const PLOTTER_COLOR_KEYS = ['GREEN', 'PINK', 'BLUE', 'ORANGE', 'YELLOW', 'PURPLE', 'FG'];
 const plotterColor = (i) => MONOKAI[PLOTTER_COLOR_KEYS[i % PLOTTER_COLOR_KEYS.length]];
-const PLOTTER_COLORS = PLOTTER_COLOR_KEYS.map(k => MONOKAI[k]); // initial values stored in state (legacy)
 
 // --- Keyboard Node Specific Constants ---
 const KEYBOARD_MAPPING = {
@@ -388,55 +387,165 @@ function findClosestScaleNoteFrequency(inputValueHz, tonicHz, scaleIntervalsSet)
     return MIDINoteToFrequency(closestOverallMIDI);
 }
 
-// For Plotter Node (Dynamic Handle Management) - Note: depends on node structure and Node class's _addHandle method
+// ---------------------------------------------------------------------------
+// Graph Plotter helpers
+// ---------------------------------------------------------------------------
+const PLOT_MIN_W = 260, PLOT_MAX_W = 1400, PLOT_MIN_H = 80, PLOT_MAX_H = 900;
+
+function _niceStep(raw) {
+    if (!(raw > 0) || !isFinite(raw)) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function _fmtAxis(v, step) {
+    // Just enough decimals to show the step exactly (0.25 -> 2, 0.5 -> 1, 2 -> 0).
+    let d = 0;
+    while (d < 6 && Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) > 1e-6) d++;
+    return v.toFixed(d);
+}
+
+// Keeps one input handle per channel; each input row doubles as the legend
+// ([handle] ● In 1 ............ 0.96) so there is no separate legend strip.
 function _plotterRefreshHandles(node) {
-    const desiredInputs = parseInt(node.state.numInputs, 10) || 1;
-    const currentInputs = node.inputs.length;
+    const desired = Math.max(1, Math.min(8, parseInt(node.state.numInputs, 10) || 1));
     const connectionMgr = window.appModules?.connectionManager;
+    if (!node.state.dataChannels) node.state.dataChannels = [];
 
-    if (currentInputs > desiredInputs) {
-        for (let i = currentInputs - 1; i >= desiredInputs; i--) {
-            const handleToRemove = node.inputs[i];
-            if (handleToRemove && connectionMgr?.disconnectAndRemoveHandle) {
-                connectionMgr.disconnectAndRemoveHandle(node, handleToRemove.id);
-            }
-            node.inputs.splice(i, 1);
-            if (node.state.dataChannels) node.state.dataChannels.splice(i, 1);
-        }
+    for (let i = node.inputs.length - 1; i >= desired; i--) {
+        const h = node.inputs[i];
+        if (h && connectionMgr?.disconnectAndRemoveHandle) connectionMgr.disconnectAndRemoveHandle(node, h.id);
+        else node.inputs.splice(i, 1);
     }
-    else if (currentInputs < desiredInputs) {
-        for (let i = currentInputs; i < desiredInputs; i++) {
-            const handleDef = {
-                name: `In ${i + 1}`,
-                dataType: DATA_TYPE_GENERIC,
-            };
-            node._addHandle('input', handleDef, i);
-            if (node.state.dataChannels && !node.state.dataChannels[i]) {
-                node.state.dataChannels[i] = {
-                    history: [],
-                    color: PLOTTER_COLORS[i % PLOTTER_COLORS.length],
-                    label: `In ${i + 1}`,
-                    lastValue: undefined
-                };
-            } else if (node.state.dataChannels && node.state.dataChannels[i]) {
-                node.state.dataChannels[i].color = PLOTTER_COLORS[i % PLOTTER_COLORS.length];
-                node.state.dataChannels[i].label = `In ${i + 1}`;
-            }
+    for (let i = node.inputs.length; i < desired; i++) {
+        const h = node._addHandle('input', { name: `In ${i + 1}`, dataType: DATA_TYPE_GENERIC }, i);
+        if (h?.labelElement) {
+            h.labelElement.classList.add('plot-legend');
+            h.labelElement.innerHTML = `<span class="plot-swatch"></span><span class="plot-name">In ${i + 1}</span><span class="plot-value">–</span>`;
         }
+        if (!node.state.dataChannels[i]) node.state.dataChannels[i] = { history: [], label: `In ${i + 1}`, lastValue: undefined };
     }
-
-    if (node.state.dataChannels) {
-        node.state.dataChannels.forEach((channel, i) => {
-            if (i < desiredInputs) {
-                channel.label = `In ${i + 1}`;
-                channel.color = PLOTTER_COLORS[i % PLOTTER_COLORS.length];
-            }
-        });
-        if (node.state.dataChannels.length > desiredInputs) {
-            node.state.dataChannels.length = desiredInputs;
-        }
-    }
+    node.state.dataChannels.length = desired;
+    node.inputs.forEach((h, i) => { const sw = h.labelElement?.querySelector('.plot-swatch'); if (sw) sw.style.background = plotterColor(i); });
     node.updateDisplay();
+}
+
+function _plotterApplySize(node) {
+    const w = Math.max(PLOT_MIN_W, Math.min(PLOT_MAX_W, node.state.plotWidth || 320));
+    const h = Math.max(PLOT_MIN_H, Math.min(PLOT_MAX_H, node.state.plotHeight || 170));
+    node.element.style.width = `${w}px`;
+    if (node.internalElements.graphCanvas) node.internalElements.graphCanvas.style.height = `${h}px`;
+}
+
+function _plotterYRange(node, startTime, endTime) {
+    const st = node.state;
+    if (!st.autoScaleY) return { yMin: st.yMin, yMax: st.yMax === st.yMin ? st.yMin + 1 : st.yMax };
+    let lo = Infinity, hi = -Infinity;
+    st.dataChannels.forEach(ch => ch.history.forEach(p => {
+        if (p.time >= startTime && p.time <= endTime) { if (p.value < lo) lo = p.value; if (p.value > hi) hi = p.value; }
+    }));
+    if (lo === Infinity) return { yMin: 0, yMax: 1 };
+    if (lo === hi) return { yMin: lo - 0.5, yMax: hi + 0.5 };
+    const pad = (hi - lo) * 0.08;
+    return { yMin: lo - pad, yMax: hi + pad };
+}
+
+function _plotterDraw(node, now) {
+    const canvas = node.internalElements.graphCanvas;
+    const ctx = node.internalElements.graphCtx;
+    if (!canvas || !ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (!W || !H) return;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+        canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const st = node.state;
+    const win = Math.max(0.1, st.timeWindow);
+    const t0 = now - win;
+    const padT = 6, padB = 14, padL = 4, padR = 6;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const { yMin, yMax } = _plotterYRange(node, t0, now);
+    const X = (t) => padL + ((t - t0) / win) * pw;
+    const Y = (v) => padT + (1 - (v - yMin) / (yMax - yMin)) * ph;
+    const mono = '9px ui-monospace, "SF Mono", Consolas, Menlo, monospace';
+
+    ctx.fillStyle = MONOKAI.BG_DARKER; ctx.fillRect(0, 0, W, H);
+
+    // Horizontal grid + y labels (inside the plot, top-left of each line)
+    const yStep = _niceStep((yMax - yMin) / Math.max(2, Math.floor(ph / 32)));
+    ctx.font = mono; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
+    for (let v = Math.ceil(yMin / yStep) * yStep; v <= yMax + 1e-9; v += yStep) {
+        const y = Math.round(Y(v)) + 0.5;
+        ctx.strokeStyle = Math.abs(v) < yStep * 1e-6 ? MONOKAI.TEXT_DIM : MONOKAI.BORDER;
+        ctx.globalAlpha = Math.abs(v) < yStep * 1e-6 ? 0.6 : 0.5;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (y - 10 > padT - 2) { ctx.fillStyle = MONOKAI.TEXT_DIM; ctx.fillText(_fmtAxis(v, yStep), padL + 3, y - 1); }
+    }
+    // Vertical grid on absolute sim time, so it scrolls with the data; labels along the bottom
+    const xStep = _niceStep(win / Math.max(2, Math.floor(pw / 70)));
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
+    for (let t = Math.ceil(Math.max(0, t0) / xStep) * xStep; t <= now + 1e-9; t += xStep) {
+        const x = Math.round(X(t)) + 0.5;
+        ctx.strokeStyle = MONOKAI.BORDER; ctx.globalAlpha = 0.35;
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H - padB); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = MONOKAI.TEXT_DIM; ctx.fillText(`${_fmtAxis(t, xStep)}s`, Math.min(W - 14, Math.max(12, x)), H - 3);
+    }
+
+    // Traces, with a dot on the latest value
+    let any = false;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT - 2, pw, ph + 4); ctx.clip();
+    st.dataChannels.forEach((ch, i) => {
+        const pts = ch.history;
+        if (!pts.length) return;
+        any = true;
+        const color = plotterColor(i);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.75; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        pts.forEach((p, k) => { const x = X(p.time), y = Y(p.value); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.stroke();
+        const last = pts[pts.length - 1];
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(last.time), Y(last.value), 2.75, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    if (!any) {
+        ctx.fillStyle = MONOKAI.TEXT_DIM; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(node.inputs.some(h => h.value !== undefined) ? 'Press Play to plot' : 'Connect an input and press Play', W / 2, padT + ph / 2);
+    }
+}
+
+function _plotterInitResize(node) {
+    const grip = document.createElement('div');
+    grip.className = 'node-resize-grip';
+    grip.title = 'Drag to resize the graph';
+    node.element.appendChild(grip);
+    grip.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation(); e.preventDefault(); // don't start a node drag
+        const scale = window.appModules?.workspaceManager?.getScale?.() || 1;
+        const startX = e.clientX, startY = e.clientY;
+        const startW = node.element.offsetWidth, startH = node.internalElements.graphCanvas.offsetHeight;
+        document.body.classList.add('no-select');
+        document.body.style.cursor = 'nwse-resize';
+        const move = (ev) => {
+            const w = Math.max(PLOT_MIN_W, Math.min(PLOT_MAX_W, startW + (ev.clientX - startX) / scale));
+            const h = Math.max(PLOT_MIN_H, Math.min(PLOT_MAX_H, startH + (ev.clientY - startY) / scale));
+            node.state.plotWidth = Math.round(w); node.state.plotHeight = Math.round(h);
+            _plotterApplySize(node);
+            _plotterDraw(node, getSimTime());
+            window.appModules?.connectionManager?.updateConnectionsForNodeMovement(node.id);
+        };
+        const up = () => {
+            document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+            document.body.classList.remove('no-select'); document.body.style.cursor = '';
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
 }
 
 export const nodeDefinitions = {
@@ -1238,225 +1347,114 @@ export const nodeDefinitions = {
     },
    
     'graph_plotter': {
-    timeBased: true,
-    onTransportReset: (node) => { (node.state.dataChannels || []).forEach(ch => { ch.history = []; ch.lastValue = undefined; }); },
     title: 'Graph Plotter',
     paletteLabel: 'Graph Plotter',
-    category: NODE_CATEGORIES.GENERAL, // Changed category, or new "Visualizers"
+    category: NODE_CATEGORIES.GENERAL,
+    timeBased: true, // samples on the simulation clock; no timeState: history is redrawn/pruned on scrub
     defaultState: {
         numInputs: 1, timeWindow: 5, yMin: 0, yMax: 1, autoScaleY: true,
-        dataChannels: [], // Populated by _plotterRefreshHandles via onCreate/onStateUpdate
+        plotWidth: 320, plotHeight: 170, // resizable via the corner grip
+        dataChannels: [],
     },
-    handles: { inputs: [], outputs: [] }, // Dynamic
+    handles: { inputs: [], outputs: [] }, // one input per channel, managed by _plotterRefreshHandles
     buildUI: (node, contentEl) => {
-        // Helper for rows that are just a label + control, no edge handle
-        const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
-        
-        // Order: Graph, then non-handled controls, then handled controls (none here)
+        const el = node.internalElements;
+        el.graphCanvas = document.createElement('canvas');
+        el.graphCanvas.className = 'plotter-canvas';
+        contentEl.appendChild(el.graphCanvas);
 
-        // 1. Graph Canvas
-        node.internalElements.graphCanvas = document.createElement('canvas');
-        // node.internalElements.graphCanvas.className = 'plotter-graph-canvas'; // Add specific class if needed
-        node.internalElements.graphCanvas.style.width = '100%'; // Takes full width of node content
-        node.internalElements.graphCanvas.style.height = '150px'; // Adjust as needed
-        node.internalElements.graphCanvas.style.backgroundColor = 'var(--bg-deep)';
-        node.internalElements.graphCanvas.style.border = '1px solid var(--border)';
-        contentEl.appendChild(node.internalElements.graphCanvas);
-
-        // 2. Legend Canvas
-        node.internalElements.legendCanvas = document.createElement('canvas');
-        // node.internalElements.legendCanvas.className = 'plotter-legend-canvas';
-        node.internalElements.legendCanvas.style.width = '100%';
-        node.internalElements.legendCanvas.style.height = '20px';
-        node.internalElements.legendCanvas.style.marginTop = '2px';
-        contentEl.appendChild(node.internalElements.legendCanvas);
-
-
-        // 3. UI Controls (Non-paramKey, so use createLabeledControlRow)
-        // Number of Inputs (Pill Slider - not linked to a paramKey handle, directly controls state)
-        // For this, we might need a variant of createPillSlider that doesn't expect a paramKey for handle creation
-        // Or, use createNumberInput for simplicity if PillSlider must be tied to a paramKey handle.
-        // Let's use createNumberInput for these direct state controls for now.
-        node.internalElements.numInputsInput = createNumberInput(node.state.numInputs, 1, 1, 8, (e) => {
-            const val = parseInt(e.target.value, 10);
-            if (!isNaN(val) && val >= 1 && val <= 8) node.updateState({ numInputs: val });
+        // One compact row: [− n +]  [Window  5.0s]  [Auto]
+        const row = document.createElement('div');
+        row.className = 'inline-controls plotter-controls';
+        const stepper = document.createElement('div');
+        stepper.className = 'plotter-stepper';
+        const minus = createButton('−', () => node.updateState({ numInputs: Math.max(1, node.state.numInputs - 1) }));
+        el.numInputsLabel = document.createElement('span');
+        el.numInputsLabel.className = 'plotter-count';
+        el.numInputsLabel.title = 'Number of inputs';
+        const plus = createButton('+', () => node.updateState({ numInputs: Math.min(8, node.state.numInputs + 1) }));
+        minus.title = 'Remove an input'; plus.title = 'Add an input';
+        stepper.append(minus, el.numInputsLabel, plus);
+        el.windowPill = createPillSlider({
+            labelText: 'Window', initialValue: node.state.timeWindow, min: 0.5, max: 60, step: 0.5, valuePrecision: 1,
+            onChange: (v) => node.updateState({ timeWindow: v }),
         });
-        createLabeledControlRow("# Inputs:", node.internalElements.numInputsInput);
+        el.windowPill.classList.add('plotter-window');
+        el.autoScaleYButton = createButton('Auto Y', () => node.updateState({ autoScaleY: !node.state.autoScaleY }));
+        el.autoScaleYButton.className = 'plotter-auto';
+        el.autoScaleYButton.title = 'Fit the vertical axis to the data';
+        row.append(stepper, el.windowPill, el.autoScaleYButton);
+        contentEl.appendChild(row);
 
-        node.internalElements.timeWindowInput = createNumberInput(node.state.timeWindow, 0.5, 0.1, 60, (e) => {
-            const val = parseFloat(e.target.value);
-            if (!isNaN(val) && val > 0) node.updateState({ timeWindow: val });
-        });
-        createLabeledControlRow("Time (s):", node.internalElements.timeWindowInput);
-
-        node.internalElements.autoScaleYButton = createButton(
-            node.state.autoScaleY ? "Auto Y: ON" : "Auto Y: OFF",
-            () => { node.updateState({ autoScaleY: !node.state.autoScaleY }); }
-        );
-        createLabeledControlRow(null, node.internalElements.autoScaleYButton, false); // Button centered
-
-        // Manual Y Min/Max (PillSliders for direct state control, not paramKey handles)
-        // These will be shown/hidden by updateDisplay
-        // Using createNumberInput for simplicity as these aren't paramKey handles
-        node.internalElements.yMinInput = createNumberInput(node.state.yMin, 0.1, undefined, undefined, (e) => {
-             if (!node.state.autoScaleY) node.updateState({ yMin: parseFloat(e.target.value) });
-        });
-        node.internalElements.yMinRow = createLabeledControlRow("Y Min:", node.internalElements.yMinInput).parentElement; // the whole row, so the label hides too
-
-        node.internalElements.yMaxInput = createNumberInput(node.state.yMax, 0.1, undefined, undefined, (e) => {
-            if (!node.state.autoScaleY) node.updateState({ yMax: parseFloat(e.target.value) });
-        });
-        node.internalElements.yMaxRow = createLabeledControlRow("Y Max:", node.internalElements.yMaxInput).parentElement;
-        
-        // Input handles are dynamically created by _plotterRefreshHandles
+        // Manual range (only when Auto Y is off)
+        el.yRangeRow = document.createElement('div');
+        el.yRangeRow.className = 'inline-controls plotter-controls';
+        el.yMinPill = createPillSlider({ labelText: 'Min', initialValue: node.state.yMin, step: 0.1, valuePrecision: 2, onChange: (v) => node.updateState({ yMin: v }) });
+        el.yMaxPill = createPillSlider({ labelText: 'Max', initialValue: node.state.yMax, step: 0.1, valuePrecision: 2, onChange: (v) => node.updateState({ yMax: v }) });
+        el.yRangeRow.append(el.yMinPill, el.yMaxPill);
+        contentEl.appendChild(el.yRangeRow);
     },
-    onCreate: (node) => { /* ... same as before, init contexts, call _plotterRefreshHandles ... */
-        if (node.internalElements.graphCanvas) node.internalElements.graphCtx = node.internalElements.graphCanvas.getContext('2d');
-        if (node.internalElements.legendCanvas) node.internalElements.legendCtx = node.internalElements.legendCanvas.getContext('2d');
-        
-        // Call _plotterRefreshHandles to create initial dataChannels and handles
-         _plotterRefreshHandles(node); // This will also call node.updateDisplay()
+    onCreate: (node) => {
+        node.internalElements.graphCtx = node.internalElements.graphCanvas.getContext('2d');
+        (node.state.dataChannels || []).forEach(ch => { ch.history = []; ch.lastValue = undefined; }); // copies start empty
+        _plotterApplySize(node);
+        _plotterInitResize(node);
+        _plotterRefreshHandles(node);
+        requestAnimationFrame(() => _plotterDraw(node, getSimTime()));
     },
-    onStateUpdate: (node, oldState, newState) => { /* ... same, call _plotterRefreshHandles if numInputs changes ... */
-        if (oldState.numInputs !== newState.numInputs) {
-            _plotterRefreshHandles(node); // This also calls node.updateDisplay()
-        } else if (oldState.autoScaleY !== newState.autoScaleY ||
-                   (!newState.autoScaleY && (oldState.yMin !== newState.yMin || oldState.yMax !== newState.yMax))) {
-            node.updateDisplay(); // Update Y min/max visibility & legend
-        }
-
-        // Update UI from state
-        if(node.internalElements.numInputsInput && parseInt(node.internalElements.numInputsInput.value) !== newState.numInputs) node.internalElements.numInputsInput.value = newState.numInputs;
-        if(node.internalElements.timeWindowInput && parseFloat(node.internalElements.timeWindowInput.value) !== newState.timeWindow) node.internalElements.timeWindowInput.value = newState.timeWindow;
-        if(node.internalElements.autoScaleYButton) node.internalElements.autoScaleYButton.textContent = newState.autoScaleY ? "Auto Y: ON" : "Auto Y: OFF";
-        if(!newState.autoScaleY){
-            if(node.internalElements.yMinInput && parseFloat(node.internalElements.yMinInput.value) !== newState.yMin) node.internalElements.yMinInput.value = newState.yMin;
-            if(node.internalElements.yMaxInput && parseFloat(node.internalElements.yMaxInput.value) !== newState.yMax) node.internalElements.yMaxInput.value = newState.yMax;
-        }
+    onTransportReset: (node) => {
+        (node.state.dataChannels || []).forEach(ch => { ch.history = []; ch.lastValue = undefined; });
+        node.updateDisplay();
+        _plotterDraw(node, 0);
     },
-    updateDisplay(node) { /* ... same legend drawing and Y min/max visibility logic ... */
-        const autoScaleY = node.state.autoScaleY;
-        if (node.internalElements.yMinRow) node.internalElements.yMinRow.style.display = autoScaleY ? 'none' : 'flex';
-        if (node.internalElements.yMaxRow) node.internalElements.yMaxRow.style.display = autoScaleY ? 'none' : 'flex';
-        if(node.internalElements.autoScaleYButton) node.internalElements.autoScaleYButton.textContent = autoScaleY ? "Auto Y: ON" : "Auto Y: OFF";
-        
-        const legendCtx = node.internalElements.legendCtx; /* ... rest of legend drawing ... */
-        const legendCanvas = node.internalElements.legendCanvas;
-        if (!legendCtx || !legendCanvas) return;
-        const dpr = window.devicePixelRatio || 1; const dW = legendCanvas.clientWidth; const dH = legendCanvas.clientHeight;
-        if (dW === 0 || dH === 0) return;
-        if (legendCanvas.width !== dW * dpr || legendCanvas.height !== dH * dpr) { legendCanvas.width = dW * dpr; legendCanvas.height = dH * dpr; legendCtx.scale(dpr, dpr); }
-        legendCtx.clearRect(0, 0, dW, dH); legendCtx.font = `${10 * (dpr > 1 ? 1.2 : 1)}px Consolas, Monaco, monospace`; legendCtx.textBaseline = 'middle';
-        let cX = 5; const lIH = dH - 4; const rS = lIH * 0.6; const sp = 5;
-        node.state.dataChannels.forEach((ch, idx) => {
-            if (idx < node.state.numInputs) {
-                legendCtx.fillStyle = plotterColor(idx); legendCtx.fillRect(cX, (dH - rS) / 2, rS, rS); cX += rS + sp;
-                legendCtx.fillStyle = MONOKAI.FG; const lt = `${ch.label}: ${typeof ch.lastValue==='number'?ch.lastValue.toFixed(2):"N/A"}`;
-                const tm = legendCtx.measureText(lt); if(cX+tm.width < dW){legendCtx.fillText(lt,cX,dH/2);cX+=tm.width+sp*2;}else return;
+    onThemeChange: (node) => {
+        node.inputs.forEach((h, i) => { const sw = h.labelElement?.querySelector('.plot-swatch'); if (sw) sw.style.background = plotterColor(i); });
+        _plotterDraw(node, getSimTime());
+    },
+    onStateUpdate: (node, oldState, newState) => {
+        const el = node.internalElements;
+        if (oldState.numInputs !== newState.numInputs) _plotterRefreshHandles(node);
+        if (oldState.plotWidth !== newState.plotWidth || oldState.plotHeight !== newState.plotHeight) _plotterApplySize(node);
+        if (newState.timeWindow !== oldState.timeWindow) el.windowPill?.updatePillValue(newState.timeWindow);
+        if (newState.yMin !== oldState.yMin) el.yMinPill?.updatePillValue(newState.yMin);
+        if (newState.yMax !== oldState.yMax) el.yMaxPill?.updatePillValue(newState.yMax);
+        _plotterDraw(node, getSimTime());
+    },
+    updateDisplay(node) {
+        const el = node.internalElements;
+        if (el.numInputsLabel) el.numInputsLabel.textContent = node.state.numInputs;
+        if (el.yRangeRow) el.yRangeRow.style.display = node.state.autoScaleY ? 'none' : 'flex';
+        if (el.autoScaleYButton) el.autoScaleYButton.classList.toggle('active-toggle', !!node.state.autoScaleY);
+        node.inputs.forEach((h, i) => {
+            const valEl = h.labelElement?.querySelector('.plot-value');
+            if (!valEl) return;
+            const v = node.state.dataChannels?.[i]?.lastValue;
+            valEl.textContent = typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(0) : v.toPrecision(3).replace(/\.?0+$/, '') || '0') : '–';
+        });
+    },
+    onAnimate: (node, now) => {
+        const st = node.state;
+        const t0 = now - Math.max(0.1, st.timeWindow);
+        let legendChanged = false;
+        st.dataChannels.forEach((ch, idx) => {
+            const h = node.inputs[idx];
+            if (!h) { ch.history = []; return; }
+            let v = h.value;
+            if (typeof v === 'boolean') v = v ? 1 : 0;
+            if (typeof v === 'number' && !isNaN(v)) {
+                const last = ch.history[ch.history.length - 1];
+                if (last && last.time === now) last.value = v; else ch.history.push({ time: now, value: v });
+                if (ch.lastValue !== v) { ch.lastValue = v; legendChanged = true; }
+            }
+            // Keep the visible window only; also drop points "from the future" after rewinding.
+            if (ch.history.length && (ch.history[0].time < t0 || ch.history[ch.history.length - 1].time > now)) {
+                ch.history = ch.history.filter(p => p.time >= t0 && p.time <= now);
             }
         });
+        _plotterDraw(node, now);
+        if (legendChanged) node.updateDisplay();
+        return false;
     },
-    onAnimate: (node, timeSecondsNow) => {
-        const { graphCtx, graphCanvas } = node.internalElements;
-        if (!graphCtx || !graphCanvas) return false; // Return false if canvas not ready
-
-        const dpr = window.devicePixelRatio || 1;
-        const cW = graphCanvas.clientWidth;
-        const cH = graphCanvas.clientHeight;
-
-        if (cW === 0 || cH === 0) return false; // Don't draw if canvas has no dimensions
-
-        if (graphCanvas.width !== cW * dpr || graphCanvas.height !== cH * dpr) {
-            graphCanvas.width = cW * dpr;
-            graphCanvas.height = cH * dpr;
-            graphCtx.scale(dpr, dpr);
-        }
-
-        const state = node.state;
-        const graphDisplayDuration = Math.max(0.1, state.timeWindow);
-        const graphStartTime = timeSecondsNow - graphDisplayDuration;
-        let legendUpdate = false;
-
-        // 1. Acquire new data & Prune old data
-        state.dataChannels.forEach((ch, idx) => {
-            if (idx < node.inputs.length) { // Ensure input handle exists
-                const iH = node.inputs[idx];
-                let nV = iH.value; // Value from evaluationEngine
-                if (nV !== undefined) {
-                    if (typeof nV === 'boolean') nV = nV ? 1 : 0;
-                    if (typeof nV === 'number' && !isNaN(nV)) {
-                        const lastPt = ch.history[ch.history.length - 1];
-                        if (lastPt && lastPt.time === timeSecondsNow) lastPt.value = nV;
-                        else ch.history.push({ time: timeSecondsNow, value: nV });
-                        if (ch.lastValue !== nV) {
-                            ch.lastValue = nV;
-                            legendUpdate = true;
-                        }
-                    }
-                }
-                // Keep only the visible window; also drop points "from the future" after rewinding the timeline.
-                ch.history = ch.history.filter(p => p.time >= graphStartTime && p.time <= timeSecondsNow);
-            } else {
-                ch.history = []; // Should not happen if _plotterRefreshHandles is correct
-            }
-        });
-
-        // 2. Determine Y-axis bounds
-        let yMin = state.yMin, yMax = state.yMax;
-        if (state.autoScaleY) {
-            yMin = Infinity; yMax = -Infinity;
-            let hasData = false;
-            state.dataChannels.forEach((ch, idx) => {
-                if (idx < state.numInputs) { // Use numInputs from state for channel iteration
-                    ch.history.forEach(p => {
-                        if (p.time >= graphStartTime) { // Only consider points within current window
-                            yMin = Math.min(yMin, p.value);
-                            yMax = Math.max(yMax, p.value);
-                            hasData = true;
-                        }
-                    });
-                }
-            });
-            if (!hasData) { yMin = 0; yMax = 1; }
-            else if (yMin === yMax) { yMin -= 0.5; yMax += 0.5; }
-            else { const pad = (yMax - yMin) * 0.1 || 0.1; yMin -= pad; yMax += pad; } // Added || 0.1 for 0 range
-        }
-
-        // 3. Draw
-        graphCtx.clearRect(0, 0, cW, cH);
-
-        state.dataChannels.forEach((ch, idx) => {
-            if (idx < state.numInputs && ch.history.length > 1) {
-                graphCtx.strokeStyle = plotterColor(idx);
-                graphCtx.lineWidth = 1.5;
-                graphCtx.beginPath();
-                let firstPoint = true; // CORRECTED: 'let firstPoint = true;'
-                for (const p of ch.history) {
-                    if (p.time < graphStartTime) continue;
-                    const cX = ((p.time - graphStartTime) / graphDisplayDuration) * cW;
-                    let cY = cH; // Default to bottom if yMax === yMin
-                    if (yMax !== yMin) { // Avoid division by zero
-                        cY = cH - (((p.value - yMin) / (yMax - yMin)) * cH);
-                    }
-                    const pX = Math.max(0, Math.min(cW, cX));
-                    const pY = Math.max(0, Math.min(cH, cY));
-                    if (firstPoint) {
-                        graphCtx.moveTo(pX, pY);
-                        firstPoint = false;
-                    } else {
-                        graphCtx.lineTo(pX, pY);
-                    }
-                }
-                graphCtx.stroke();
-            }
-        });
-
-        if (legendUpdate) {
-            node.updateDisplay(); // Redraw legend if last values changed
-        }
-        return false; // Typically graph animation doesn't trigger further circuit evaluation
-    },
-    onRemove: (node) => { /* ... */ }
     },
 
     'clamp_adv': {

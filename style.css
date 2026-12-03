@@ -622,3 +622,45 @@ body.pill-dragging { cursor: ew-resize !important; }
 #transport-bar .tb-time { color: var(--text); font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; }
 #transport-bar .tb-info { margin-left: auto; color: var(--text-dim); font-size: 11px; }
 #transport-bar .tb-timeline { display: block; width: 100%; height: 48px; cursor: grab; touch-action: none; }
+
+/* Graph Plotter: big graph, legend merged into the input rows, one compact control row */
+.node[data-type="graph_plotter"] { max-width: none; }
+.node-specific-content .plotter-canvas {
+    display: block;
+    width: 100%;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    cursor: default;
+}
+.node-specific-content .plotter-controls { gap: 6px; flex-wrap: nowrap; }
+.node-specific-content .plotter-controls .pill-slider-wrapper { flex: 1 1 0; min-width: 0; }
+.plotter-stepper {
+    display: flex; align-items: center; flex-shrink: 0;
+    border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden;
+}
+.node-specific-content .plotter-stepper button {
+    min-width: 24px; width: 24px; flex-grow: 0; padding: 0;
+    border: none; border-radius: 0; font: 600 14px var(--font-ui);
+}
+.plotter-count {
+    min-width: 20px; text-align: center; font: 600 12px var(--font-mono);
+    border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+    line-height: calc(var(--control-height) - 2px); background: var(--bg-deep);
+}
+.node-specific-content button.plotter-auto { flex-grow: 0; min-width: 0; padding: 0 9px; font-size: 11px; }
+.node[data-type="graph_plotter"] .node-main-content { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+.node[data-type="graph_plotter"] .node-inputs-container { gap: 0; }
+.plot-legend { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.plot-swatch { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.plot-name { color: var(--text-dim); font-size: 11px; }
+.plot-value { margin-left: auto; color: var(--text); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Corner grip for resizable nodes */
+.node-resize-grip {
+    position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px;
+    cursor: nwse-resize; opacity: 0.55; border-radius: 0 0 var(--radius-node) 0;
+    background:
+        linear-gradient(135deg, transparent 0 55%, var(--text-dim) 55% 62%, transparent 62% 72%, var(--text-dim) 72% 79%, transparent 79%);
+}
+.node-resize-grip:hover { opacity: 1; }
