@@ -221,6 +221,9 @@ export class Node {
            positionIndex: positionIndex,
            name: handleDef.name,
            _internalId: handleDef._internalId || null,
+           // For SIGNAL inputs: name of the property on the node instance holding the Web Audio
+           // node that incoming signals connect to (e.g. 'gainNode', 'audioProcessingNode').
+           audioTarget: type === 'input' ? (handleDef.audioTarget || null) : undefined,
            getValueFn: type === 'output' ? handleDef.getValue : undefined,
            paramKey: type === 'input' ? handleDef.paramKey : undefined,
            acceptsMultiple: handleDef.acceptsMultiple || false,

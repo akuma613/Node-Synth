@@ -1,12 +1,75 @@
 // This file will contain functions to create common UI elements for nodes.
 // For now, it's simple, but can be expanded.
 import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency might not be used directly in this file after float_input refactor
-import { MONOKAI } from './config.js'; // Adjust path if necessary
+import { MONOKAI } from './config.js';
+import { Node } from './Node.js';
 const SAFE_MONOKAI = MONOKAI || { /* ... fallbacks ... */
     BG_DARKER: '#20211C', COMMENT: '#75715E', PURPLE: '#AE81FF', BLUE: '#66D9EF',
     ORANGE: '#FD971F', COMMENT_LIGHT: '#474842', FG: '#F8F8F2',
 };
 
+
+// ---------------------------------------------------------------------------
+// Shared row builders used by node buildUI() functions.
+// Every input handle that has a paramKey must have its circle created inside
+// buildUI with the id Node.getDomHandleId(node.id, 'input', paramKey); these
+// helpers do that so individual nodes don't each need their own copy.
+// ---------------------------------------------------------------------------
+
+/** Creates the connectable circle for a paramKey input, to be placed inside a row. */
+export function createParamHandle(node, paramKey) {
+    const handleElement = document.createElement('div');
+    handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
+    handleElement.classList.add('handle', 'handle-input');
+    return handleElement;
+}
+
+/**
+ * Row: [input handle] [pill slider]. Dragging/editing the pill writes state[paramKey].
+ * Returns the pill wrapper (call .updatePillValue(v) on it to sync from state).
+ * Pass onChange to override the default `node.updateState({ [paramKey]: value })`.
+ */
+export function createParamPillRow(node, contentEl, labelText, paramKey, initialValue, min, max, step, precision = 2, onChange = null) {
+    const row = document.createElement('div');
+    row.className = 'inline-controls pill-slider-container-row';
+    row.appendChild(createParamHandle(node, paramKey));
+    const pill = createPillSlider({
+        labelText, initialValue, min, max, step, valuePrecision: precision,
+        onChange: onChange || ((newValue) => node.updateState({ [paramKey]: newValue })),
+    });
+    row.appendChild(pill);
+    contentEl.appendChild(row);
+    return pill;
+}
+
+/** Row: [input handle] [button]. Returns the button element. */
+export function createParamButtonRow(node, contentEl, paramKey, buttonTextFunction, onClickFunction, buttonStyle = {}) {
+    const row = document.createElement('div');
+    row.className = 'inline-controls button-container-row';
+    row.appendChild(createParamHandle(node, paramKey));
+    const button = createButton(buttonTextFunction(node.state), onClickFunction);
+    Object.assign(button.style, buttonStyle);
+    const wrap = document.createElement('div');
+    wrap.style.flexGrow = '1'; wrap.style.display = 'flex';
+    wrap.appendChild(button);
+    row.appendChild(wrap);
+    contentEl.appendChild(row);
+    return button;
+}
+
+/**
+ * Row with no handle: [label] [control]. Returns the control element (not the row)
+ * so existing code like `const sel = createControlRow(...)` keeps working; the row
+ * is available as control.parentElement. indent=false centres the control.
+ */
+export function createControlRow(contentEl, labelText, controlElement, indent = true) {
+    const row = document.createElement('div');
+    row.className = 'inline-controls non-handled-row' + (indent ? '' : ' centered-row');
+    if (labelText) row.appendChild(createLabel(labelText));
+    row.appendChild(controlElement);
+    contentEl.appendChild(row);
+    return controlElement;
+}
 
 export function createLabel(text) {
     const label = document.createElement('div');

@@ -26,9 +26,11 @@ export function removeNode(nodeId) {
    const nodeIndex = nodes.findIndex(n => n.id === nodeId);
    if (nodeIndex > -1) {
        const nodeToRemove = nodes[nodeIndex];
+       // Remove wires first, while the node's Web Audio objects still exist, so they can be
+       // disconnected precisely. destroy() (onRemove) then releases those audio objects.
+       removeConnectionsForNode(nodeId);
        nodeToRemove.destroy();
-       removeConnectionsForNode(nodeId); // THIS IS THE CALL
-       nodes.splice(nodeIndex, 1);
+       nodes.splice(nodes.indexOf(nodeToRemove), 1);
    }
 }
 
@@ -44,6 +46,7 @@ export function getAllNodes() {
 
 
 export function clearAllNodes() {
+   [...nodes].forEach(node => removeConnectionsForNode(node.id));
    [...nodes].forEach(node => node.destroy());
    nodes = [];
    if(workspace) workspace.innerHTML = '';

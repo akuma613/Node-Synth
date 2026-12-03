@@ -11,6 +11,17 @@ let pendingConnection = null;
 
 export function isConnectionPending() { return !!pendingConnection; }
 
+/**
+ * Returns the Web Audio node that a SIGNAL input handle feeds into.
+ * Declared per handle in nodeDefinitions via `audioTarget: '<property on node instance>'`,
+ * e.g. { name: 'Signal', dataType: DATA_TYPE_SIGNAL, audioTarget: 'gainNode' }.
+ * New audio nodes only need that one field; nothing in this file has to change.
+ */
+function resolveAudioInputTarget(nodeInstance, inputHandle) {
+    if (!nodeInstance || !inputHandle?.audioTarget) return null;
+    return nodeInstance[inputHandle.audioTarget] || null;
+}
+
 export function startConnectionDrawing(fromHandleObj) {
     // If connecting from an input that doesn't accept multiple, remove existing connection first
     if (fromHandleObj.type === 'input' && !fromHandleObj.acceptsMultiple) {
@@ -143,27 +154,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
         let targetAudioInterface = null;
 
         if (inputHandleObj.dataType === DATA_TYPE_SIGNAL) {
-            const toNodeInternalId = inputHandleObj._internalId; // The definition's _internalId for the input handle
-            // console.log(`[ConnDebug] Create: Connecting to ${toNodeInstance.type}, Handle Name: ${inputHandleObj.name}, Handle _internalId: ${toNodeInternalId}`);
-
-            // Determine the specific AudioNode target within the 'toNodeInstance'
-            if (toNodeInstance.type === 'audio_out' && toNodeInternalId === 'audio_out_signal_in' && toNodeInstance.gainNode) {
-                targetAudioInterface = toNodeInstance.gainNode;
-            } else if (toNodeInstance.type === 'lowpass_filter' && toNodeInternalId === 'lowpass_filter_signal_in' && toNodeInstance.audioProcessingNode) {
-                targetAudioInterface = toNodeInstance.audioProcessingNode;
-            } else if (toNodeInstance.type === 'signal_adder' && toNodeInternalId === 'signal_adder_signal_in' && toNodeInstance.audioNode) {
-                targetAudioInterface = toNodeInstance.audioNode; // Adder's audioNode is its input summing GainNode
-            } else if (toNodeInstance.type === 'amplifier' && toNodeInternalId === 'amplifier_signal_in' && toNodeInstance.audioNode) {
-                targetAudioInterface = toNodeInstance.audioNode; // Amplifier's audioNode is its GainNode
-            } else if (toNodeInstance.type === 'graphical_eq' && toNodeInternalId === 'eq_signal_in' && toNodeInstance.inputGain) {
-                targetAudioInterface = toNodeInstance.inputGain;
-            } else if (toNodeInstance.type === 'reverb' && toNodeInternalId === 'reverb_signal_in' && toNodeInstance.audioProcessingNode) {
-                targetAudioInterface = toNodeInstance.audioProcessingNode; // Convolver reverb's inputGainNode
-            } else if (toNodeInstance.type === 'algorithmic_reverb' && toNodeInternalId === 'alg_reverb_signal_in' && toNodeInstance.audioProcessingNode) {
-                targetAudioInterface = toNodeInstance.audioProcessingNode; // Algo reverb's worklet node
-            }
-            // Add more `else if` blocks here for other audio nodes that have specific input AudioNodes
-            // associated with their 'Signal In' handles via `audioProcessingNode` or other uniquely named properties.
+            targetAudioInterface = resolveAudioInputTarget(toNodeInstance, inputHandleObj);
         }
 
         if (sourceAudioInterface && targetAudioInterface) {
@@ -214,25 +205,7 @@ export function removeConnectionById(connId) {
             let targetAudioInterface = null;
 
             if (toHandleObj.dataType === DATA_TYPE_SIGNAL) {
-                const toNodeInternalId = toHandleObj._internalId;
-                // console.log(`[ConnDebug] Remove: Disconnecting from ${toNodeInstance.type}, Handle Name: ${toHandleObj.name}, Handle _internalId: ${toNodeInternalId}`);
-
-                if (toNodeInstance.type === 'audio_out' && toNodeInternalId === 'audio_out_signal_in' && toNodeInstance.gainNode) {
-                    targetAudioInterface = toNodeInstance.gainNode;
-                } else if (toNodeInstance.type === 'lowpass_filter' && toNodeInternalId === 'lowpass_filter_signal_in' && toNodeInstance.audioProcessingNode) {
-                    targetAudioInterface = toNodeInstance.audioProcessingNode;
-                } else if (toNodeInstance.type === 'signal_adder' && toNodeInternalId === 'signal_adder_signal_in' && toNodeInstance.audioNode) {
-                    targetAudioInterface = toNodeInstance.audioNode;
-                } else if (toNodeInstance.type === 'amplifier' && toNodeInternalId === 'amplifier_signal_in' && toNodeInstance.audioNode) {
-                    targetAudioInterface = toNodeInstance.audioNode;
-                } else if (toNodeInstance.type === 'graphical_eq' && toNodeInternalId === 'eq_signal_in' && toNodeInstance.inputGain) {
-                    targetAudioInterface = toNodeInstance.inputGain;
-                } else if (toNodeInstance.type === 'reverb' && toNodeInternalId === 'reverb_signal_in' && toNodeInstance.audioProcessingNode) {
-                    targetAudioInterface = toNodeInstance.audioProcessingNode;
-                } else if (toNodeInstance.type === 'algorithmic_reverb' && toNodeInternalId === 'alg_reverb_signal_in' && toNodeInstance.audioProcessingNode) {
-                    targetAudioInterface = toNodeInstance.audioProcessingNode;
-                }
-                // Add more `else if` blocks for other audio nodes
+                targetAudioInterface = resolveAudioInputTarget(toNodeInstance, toHandleObj);
             }
 
             if (sourceAudioInterface && targetAudioInterface) {

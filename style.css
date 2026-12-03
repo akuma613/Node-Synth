@@ -327,10 +327,11 @@ body.no-select, body.no-select * {
     font-size: 1.1em;
     font-weight: bold;
 }
-.node-specific-content .inline-controls.non-handled-row,
-.node-specific-content .inline-controls.button-container-row {
+.node-specific-content .inline-controls.non-handled-row {
     justify-content: flex-start;
+    padding-left: 4px; /* one consistent indent for label+control rows (was 4 different inline values) */
 }
+.node-specific-content .inline-controls.non-handled-row.centered-row { justify-content: center; padding-left: 0; }
 .node-specific-content .inline-controls.button-container-row { justify-content: center; }
 
 /* Switch node: label showing which input (A/B) is active */

@@ -7,7 +7,10 @@ import {
     ENVELOPE_DEFAULT_ATTACK, ENVELOPE_DEFAULT_DECAY,
     ENVELOPE_DEFAULT_SUSTAIN, ENVELOPE_DEFAULT_RELEASE
 } from './config.js';
-import { createButton, createLabel, createSelect, createNumberInput, createTextInput, createPillSlider, createCurveEditor } from './uiBuilder.js';
+import {
+    createButton, createLabel, createSelect, createNumberInput, createTextInput, createPillSlider, createCurveEditor,
+    createParamHandle, createParamPillRow, createParamButtonRow, createControlRow
+} from './uiBuilder.js';
 import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency might not be used directly in this file after float_input refactor
 import { getAudioContext } from './audioManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
@@ -226,7 +229,7 @@ function drawLfoWaveIcon(canvas, waveType) {
             ctx.lineTo(padding + (3 * period) / 4, centerY + amp); ctx.lineTo(padding + period, centerY); break;
         default:
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = MONOKAI.COMMENT;
-            ctx.font = `${8 * (dpr > 1 ? 1.5 : 1)}px Consolas`; ctx.fillText('?', w / 2, h / 2); break;
+            ctx.font = `${8 * (dpr > 1 ? 1.5 : 1)}px Consolas, Monaco, monospace`; ctx.fillText('?', w / 2, h / 2); break;
     }
     ctx.stroke();
 }
@@ -472,7 +475,7 @@ export const nodeDefinitions = {
             const display = node.internalElements.valueDisplay;
 
             if (!inputHandle || inputHandle.value === undefined) {
-                node.updateState({ displayValue: 'N/A', displayColor: MONOKAI.ORANGE }, {evaluate: false});
+                node.state.displayValue = 'N/A'; node.state.displayColor = MONOKAI.ORANGE;
             } else {
                 const val = inputHandle.value;
                 let dataType = inputHandle.dataType; // Data type of the *input handle itself*
@@ -506,7 +509,9 @@ export const nodeDefinitions = {
                     newDisplayValue = "Signal";
                     newDisplayColor = MONOKAI.PURPLE;
                 }
-                node.updateState({ displayValue: newDisplayValue, displayColor: newDisplayColor }, {evaluate: false});
+                // Written directly: these are display-only fields, and going through updateState()
+                // from inside updateDisplay() would re-enter updateDisplay().
+                node.state.displayValue = newDisplayValue; node.state.displayColor = newDisplayColor;
             }
             // Update the DOM element
             if(display) {
@@ -530,15 +535,7 @@ export const nodeDefinitions = {
         },
         buildUI: (node, contentEl) => {
             // Helper for rows that are just a label + control, no edge handle
-            const createLabeledControlRow = (labelText, controlElement) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                row.style.paddingLeft = `calc(var(--handle-size, 12.8px) / 2 + 2px)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
+            const createLabeledControlRow = (label, control) => createControlRow(contentEl, label, control);
 
             const gateTypes = ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT'];
             node.internalElements.gateSelect = createSelect(gateTypes, node.state.gateType, (e) => {
@@ -731,15 +728,7 @@ export const nodeDefinitions = {
             outputs: [{ name: 'Out', dataType: (state) => ['LT', 'GT', 'EQ'].includes(state.mathOpType) ? DATA_TYPE_BOOLEAN : DATA_TYPE_FLOAT, getValue: (state) => state.outputValue }] 
         },
         buildUI: (node, contentEl) => {
-            const createLabeledControlRow = (labelText, controlElement) => { /* ... (defined above or globally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                row.style.paddingLeft = `calc(var(--handle-size, 12.8px) / 2 + 2px)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
+            const createLabeledControlRow = (label, control) => createControlRow(contentEl, label, control);
 
             const opTypes = ['ADD', 'SUB', 'MUL', 'DIV', 'MIN', 'MAX', 'POW', 'LT', 'GT', 'EQ'];
             node.internalElements.opSelect = createSelect(opTypes, node.state.mathOpType, (e) => {
@@ -788,32 +777,10 @@ export const nodeDefinitions = {
         },
         buildUI: (node, contentEl) => {
             // Helper for PillSlider rows
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined above or globally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
             // Helper for Labeled Control rows
-            const createLabeledControlRow = (labelText, controlElement) => { /* ... (defined above or globally) ... */
-                 const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                row.style.paddingLeft = `calc(var(--handle-size, 12.8px) / 2 + 2px)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
+            const createLabeledControlRow = (label, control) => createControlRow(contentEl, label, control);
 
 
             // Order: Non-handled controls, then handled controls
@@ -884,31 +851,9 @@ export const nodeDefinitions = {
             outputs: [{ name: 'Out', dataType: DATA_TYPE_SIGNAL }] // _internalId not strictly needed if only one signal output
         },
         buildUI: (node, contentEl) => {
-            const createLabeledControlRow = (labelText, controlElement) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                row.style.paddingLeft = `calc(var(--handle-size, 12.8px) / 2 + 2px)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createLabeledControlRow = (label, control) => createControlRow(contentEl, label, control);
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             // Order: Non-handled controls, then handled controls
 
@@ -971,28 +916,14 @@ export const nodeDefinitions = {
         defaultState: { gain: 0.5 },
         handles: {
             inputs: [
-                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'audio_out_signal_in' }, // Standalone
+                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'audio_out_signal_in', audioTarget: 'gainNode' }, // Standalone
                 { name: 'Gain', dataType: DATA_TYPE_FLOAT, paramKey: 'gain', _internalId: 'audio_out_gain_in' } // Has PillSlider
             ],
             // No outputs
         },
         buildUI: (node, contentEl) => {
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             // Order: Graphs, then Handled UI Controls
             // (Signal input handle is standalone, created by Node.js _addHandle later)
@@ -1089,7 +1020,7 @@ export const nodeDefinitions = {
                 }
                 if (labelsCtx && labelsCanvas && lblDW && lblDH) {
                     labelsCtx.clearRect(0,0, lblDW, lblDH); labelsCtx.fillStyle = MONOKAI.FG;
-                    labelsCtx.font = `${10 * (dpr > 1.5 ? 1 : dpr)}px Consolas`; labelsCtx.textAlign = "center";
+                    labelsCtx.font = `${10 * (dpr > 1.5 ? 1 : dpr)}px Consolas, Monaco, monospace`; labelsCtx.textAlign = "center";
                     const nyquist = audioCtx.sampleRate / 2;
                     const freqLabelsData = [ {freq: 100, text: "100"}, {freq: 1000, text: "1k"}, {freq: 5000, text: "5k"}, {freq: Math.min(15000, nyquist * 0.8), text: "15k"}];
                     freqLabelsData.forEach(label => {
@@ -1115,7 +1046,7 @@ export const nodeDefinitions = {
         handles: {
             inputs: [
                 // This is a standalone input handle, accepts multiple.
-                { name: 'In', dataType: DATA_TYPE_SIGNAL, _internalId: 'signal_adder_signal_in', acceptsMultiple: true }
+                { name: 'In', dataType: DATA_TYPE_SIGNAL, _internalId: 'signal_adder_signal_in', audioTarget: 'audioNode', acceptsMultiple: true }
             ],
             outputs: [
                 { name: 'Out', dataType: DATA_TYPE_SIGNAL } // _internalId not strictly needed here
@@ -1147,29 +1078,15 @@ export const nodeDefinitions = {
         defaultState: { cutoff: 1000, q: 1 },
         handles: {
             inputs: [
-                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'lowpass_filter_signal_in' }, // Standalone
+                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'lowpass_filter_signal_in', audioTarget: 'audioProcessingNode' }, // Standalone
                 { name: 'Freq', dataType: DATA_TYPE_FLOAT, paramKey: 'cutoff', _internalId: 'lowpass_filter_cutoff_in' }, // Pill
                 { name: 'Q', dataType: DATA_TYPE_FLOAT, paramKey: 'q', _internalId: 'lowpass_filter_q_in' } // Pill
             ],
             outputs: [{ name: 'Out', dataType: DATA_TYPE_SIGNAL }]
         },
         buildUI: (node, contentEl) => {
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             // Order: Graph, then Handled UI Controls
             // (Signal input handle is standalone)
@@ -1235,28 +1152,14 @@ export const nodeDefinitions = {
         defaultState: { gain: 1.0 },
         handles: {
             inputs: [
-                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'amplifier_signal_in' }, // Standalone
+                { name: 'Signal', dataType: DATA_TYPE_SIGNAL, _internalId: 'amplifier_signal_in', audioTarget: 'audioNode' }, // Standalone
                 { name: 'Gain', dataType: DATA_TYPE_FLOAT, paramKey: 'gain', _internalId: 'amplifier_gain_in' } // Pill
             ],
             outputs: [{ name: 'Out', dataType: DATA_TYPE_SIGNAL }]
         },
         buildUI: (node, contentEl) => {
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             node.internalElements.gainPill = createPillSliderWithHandleRow(
                 "Gain", 'gain', node.state.gain, 0, 10, 0.1, 1 // Factor
@@ -1294,17 +1197,7 @@ export const nodeDefinitions = {
     handles: { inputs: [], outputs: [] }, // Dynamic
     buildUI: (node, contentEl) => {
         // Helper for rows that are just a label + control, no edge handle
-        const createLabeledControlRow = (labelText, controlElement, needsLeftAlign = true) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls non-handled-row';
-            if (needsLeftAlign) { // Align with rows that DO have handles
-                 row.style.paddingLeft = `calc(var(--handle-size, 12.8px) + var(--handle-label-spacing, 8px) - 8px)`; // Adjust as needed
-            }
-            if (labelText) row.appendChild(createLabel(labelText));
-            row.appendChild(controlElement);
-            contentEl.appendChild(row);
-            return controlElement;
-        };
+        const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
         
         // Order: Graph, then non-handled controls, then handled controls (none here)
 
@@ -1355,12 +1248,12 @@ export const nodeDefinitions = {
         node.internalElements.yMinInput = createNumberInput(node.state.yMin, 0.1, undefined, undefined, (e) => {
              if (!node.state.autoScaleY) node.updateState({ yMin: parseFloat(e.target.value) });
         });
-        node.internalElements.yMinRow = createLabeledControlRow("Y Min:", node.internalElements.yMinInput);
+        node.internalElements.yMinRow = createLabeledControlRow("Y Min:", node.internalElements.yMinInput).parentElement; // the whole row, so the label hides too
 
         node.internalElements.yMaxInput = createNumberInput(node.state.yMax, 0.1, undefined, undefined, (e) => {
             if (!node.state.autoScaleY) node.updateState({ yMax: parseFloat(e.target.value) });
         });
-        node.internalElements.yMaxRow = createLabeledControlRow("Y Max:", node.internalElements.yMaxInput);
+        node.internalElements.yMaxRow = createLabeledControlRow("Y Max:", node.internalElements.yMaxInput).parentElement;
         
         // Input handles are dynamically created by _plotterRefreshHandles
     },
@@ -1400,7 +1293,7 @@ export const nodeDefinitions = {
         const dpr = window.devicePixelRatio || 1; const dW = legendCanvas.clientWidth; const dH = legendCanvas.clientHeight;
         if (dW === 0 || dH === 0) return;
         if (legendCanvas.width !== dW * dpr || legendCanvas.height !== dH * dpr) { legendCanvas.width = dW * dpr; legendCanvas.height = dH * dpr; legendCtx.scale(dpr, dpr); }
-        legendCtx.clearRect(0, 0, dW, dH); legendCtx.font = `${10 * (dpr > 1 ? 1.2 : 1)}px Consolas`; legendCtx.textBaseline = 'middle';
+        legendCtx.clearRect(0, 0, dW, dH); legendCtx.font = `${10 * (dpr > 1 ? 1.2 : 1)}px Consolas, Monaco, monospace`; legendCtx.textBaseline = 'middle';
         let cX = 5; const lIH = dH - 4; const rS = lIH * 0.6; const sp = 5;
         node.state.dataChannels.forEach((ch, idx) => {
             if (idx < node.state.numInputs) {
@@ -1527,47 +1420,11 @@ export const nodeDefinitions = {
             outputs: [ { name: 'Out', dataType: DATA_TYPE_FLOAT, getValue: (state) => state.outputValue } ]
         },
         buildUI: (node, contentEl) => {
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
-            const createLabeledControlRow = (labelText, controlElement, needsLeftAlign = true) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                if (needsLeftAlign) row.style.paddingLeft = `calc(var(--handle-size, 12.8px) / 2 + 2px)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
-            const createButtonWithHandleRow = (paramKey, buttonTextFunction, onClickFunction, buttonStyle = {}) => { /* ... (defined globally or locally) ... */
-                const row = document.createElement('div');
-                row.className = 'inline-controls button-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const buttonElement = createButton(buttonTextFunction(node.state), onClickFunction);
-                Object.assign(buttonElement.style, buttonStyle);
-                const buttonWrapperDiv = document.createElement('div');
-                buttonWrapperDiv.style.flexGrow = "1"; buttonWrapperDiv.style.display = "flex";
-                buttonWrapperDiv.appendChild(buttonElement);
-                row.appendChild(buttonWrapperDiv);
-                contentEl.appendChild(row);
-                return buttonElement;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
+            const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
+            const createButtonWithHandleRow = (paramKey, textFn, onClick, style = {}) =>
+                createParamButtonRow(node, contentEl, paramKey, textFn, onClick, style);
 
             // Order: Non-handled, then Handled
             
@@ -1582,7 +1439,7 @@ export const nodeDefinitions = {
             node.internalElements.scaleTypeSelect = createSelect(scaleTypeOptions, node.state.scaleType, (e) => {
                 node.updateState({ scaleType: e.target.value });
             });
-            node.internalElements.scaleTypeRow = createLabeledControlRow("Scale:", node.internalElements.scaleTypeSelect, true);
+            node.internalElements.scaleTypeRow = createLabeledControlRow("Scale:", node.internalElements.scaleTypeSelect, true).parentElement; // whole row
 
 
             // Handled UI (Pill Sliders and Buttons)
@@ -1698,49 +1555,13 @@ export const nodeDefinitions = {
             ]
         },
         buildUI: (node, contentEl, sourceNodeData) => {
-            const createLabeledControlRow = (labelText, controlElement) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                row.style.paddingLeft = `calc(var(--handle-size, 12.8px) + var(--node-padding-horizontal, 10px) / 2)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
+            const createLabeledControlRow = (label, control) => createControlRow(contentEl, label, control);
 
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper);
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
-            const createButtonWithHandleRow = (paramKey, buttonTextFunction, onClickFunction, buttonStyle = {}) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls button-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const buttonElement = createButton(buttonTextFunction(node.state), onClickFunction);
-                Object.assign(buttonElement.style, buttonStyle);
-                const buttonWrapperDiv = document.createElement('div');
-                buttonWrapperDiv.style.flexGrow = "1"; buttonWrapperDiv.style.display = "flex";
-                buttonWrapperDiv.appendChild(buttonElement);
-                row.appendChild(buttonWrapperDiv);
-                contentEl.appendChild(row);
-                return buttonElement;
-            };
+            const createButtonWithHandleRow = (paramKey, textFn, onClick, style = {}) =>
+                createParamButtonRow(node, contentEl, paramKey, textFn, onClick, style);
 
             node.internalElements.interpolationSelect = createSelect(
                 ['STEP', 'LINEAR', 'SMOOTHSTEP', 'COSINE'],
@@ -2113,31 +1934,9 @@ export const nodeDefinitions = {
         ]
     },
     buildUI: (node, contentEl) => {
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row';
-            const handleElement = document.createElement('div');
-            handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-            handleElement.classList.add('handle', 'handle-input');
-            row.appendChild(handleElement);
-            const pillComponentWrapper = createPillSlider({
-                labelText: pillLabelText, initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-            });
-            row.appendChild(pillComponentWrapper); 
-            contentEl.appendChild(row);
-            return pillComponentWrapper;
-        };
-        const createLabeledControlRow = (labelText, controlElement, needsLeftAlign = true) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls non-handled-row';
-            if(needsLeftAlign) row.style.paddingLeft = `calc(var(--handle-size, 12.8px) + var(--node-padding-horizontal, 10px) / 2)`;
-            if (labelText) row.appendChild(createLabel(labelText));
-            row.appendChild(controlElement);
-            contentEl.appendChild(row);
-            return controlElement;
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
+        const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
 
         node.internalElements.behaviorModeButton = createButton(
             `Mode: ${node.state.behaviorMode}`,
@@ -2415,29 +2214,8 @@ export const nodeDefinitions = {
     buildUI: (node, contentEl) => {
         // Helper for creating a row with an input handle on the left and a PillSlider on the right.
         // This pattern is common in your existing code.
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row'; // For styling consistency
-
-            // Create the div that will become the input handle (managed by Node.js class)
-            const handleElement = document.createElement('div');
-            handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey); // Crucial for linking
-            handleElement.classList.add('handle', 'handle-input');
-            row.appendChild(handleElement);
-
-            // Create the PillSlider UI component
-            const pillComponentWrapper = createPillSlider({ // Assumes createPillSlider is imported/available
-                labelText: pillLabelText,
-                initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => {
-                    node.updateState({ [paramKey]: newValue }); // Update node state when pill changes
-                },
-            });
-            row.appendChild(pillComponentWrapper);
-            contentEl.appendChild(row);
-            return pillComponentWrapper; // Return for potential direct manipulation (e.g., updatePillValue)
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
         // UI for Duration input (PillSlider next to its handle)
         node.internalElements.durationPill = createPillSliderWithHandleRow(
@@ -2567,27 +2345,8 @@ export const nodeDefinitions = {
     },
     buildUI: (node, contentEl) => {
         // Re-usable helper for creating a row with an input handle and a PillSlider.
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row';
-
-            const handleElement = document.createElement('div');
-            handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-            handleElement.classList.add('handle', 'handle-input');
-            row.appendChild(handleElement);
-
-            const pillComponentWrapper = createPillSlider({
-                labelText: pillLabelText,
-                initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => {
-                    node.updateState({ [paramKey]: newValue });
-                },
-            });
-            row.appendChild(pillComponentWrapper);
-            contentEl.appendChild(row);
-            return pillComponentWrapper;
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
         // Create UI for each input parameter using Pill Sliders
         node.internalElements.signalPill = createPillSliderWithHandleRow(
@@ -2727,28 +2486,9 @@ export const nodeDefinitions = {
         ]
     },
     buildUI: (node, contentEl) => {
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row';
-            const handleElement = document.createElement('div');
-            handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-            handleElement.classList.add('handle', 'handle-input');
-            row.appendChild(handleElement);
-            const pillComponentWrapper = createPillSlider({
-                labelText: pillLabelText, initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => {
-                    // Ensure playbackFactor is not less than 0
-                    if (paramKey === 'playbackFactor' && newValue < 0) {
-                        newValue = 0;
-                    }
-                    node.updateState({ [paramKey]: newValue });
-                },
-            });
-            row.appendChild(pillComponentWrapper);
-            contentEl.appendChild(row);
-            return pillComponentWrapper;
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+            createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision,
+                (v) => node.updateState({ [paramKey]: paramKey === 'playbackFactor' ? Math.max(0, v) : v }));
 
         node.internalElements.graphCanvas = document.createElement('canvas');
         node.internalElements.graphCanvas.style.width = '100%';
@@ -3162,22 +2902,8 @@ export const nodeDefinitions = {
             ]
         },
         buildUI: (node, contentEl) => {
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper);
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             node.internalElements.tonicPill = createPillSliderWithHandleRow(
                 "Tonic Hz", 'tonicFrequency', node.state.tonicFrequency, 20, 5000, 0.1, 2
@@ -3400,22 +3126,8 @@ export const nodeDefinitions = {
     },
     buildUI: (node, contentEl) => {
         // Helper for input pill slider (same as before)
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 0) => {
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row';
-            const handleElement = document.createElement('div');
-            handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-            handleElement.classList.add('handle', 'handle-input');
-            row.appendChild(handleElement);
-            const pillComponentWrapper = createPillSlider({
-                labelText: pillLabelText, initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-            });
-            row.appendChild(pillComponentWrapper);
-            contentEl.appendChild(row);
-            return pillComponentWrapper;
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 0) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
         // UI for the input 'Key Index'
         node.internalElements.indexPill = createPillSliderWithHandleRow(
@@ -3562,38 +3274,8 @@ export const nodeDefinitions = {
         },
         buildUI: (node, contentEl) => {
             // Helper function to create pill sliders with handles
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-
-                const handleElement = document.createElement('div');
-                // Ensure Node class or its getDomHandleId method is accessible
-                // Fallback to simpler ID if Node class isn't directly available here
-                const domHandleId = (typeof Node !== 'undefined' && Node.getDomHandleId)
-                    ? Node.getDomHandleId(node.id, 'input', paramKey)
-                    : `dom-handle-${node.id}-input-${paramKey.replace(/\s+/g, '')}`;
-                handleElement.id = domHandleId;
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-
-                // Ensure createPillSlider function is accessible
-                const uiBuilder = window.appModules?.uiBuilder; // Access via appModules if globally available
-                const pillSliderFunc = uiBuilder?.createPillSlider || createPillSlider; // Or direct import if nodeDefinitions is a module
-
-                if (!pillSliderFunc) {
-                    console.error("createPillSlider function not found for white_noise node UI.");
-                    return null;
-                }
-
-                const pillComponentWrapper = pillSliderFunc({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper);
-                contentEl.appendChild(row);
-                return pillComponentWrapper;
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             node.internalElements.minFreqPill = createPillSliderWithHandleRow(
                 "Min Freq", 'minFreq', node.state.minFreq, 20, 20000, 10, 0
@@ -3949,7 +3631,7 @@ export const nodeDefinitions = {
         },
         handles: {
             inputs: [
-                { name: 'Signal In', dataType: DATA_TYPE_SIGNAL, _internalId: 'alg_reverb_signal_in' },
+                { name: 'Signal In', dataType: DATA_TYPE_SIGNAL, _internalId: 'alg_reverb_signal_in', audioTarget: 'audioProcessingNode' },
                 { name: 'Wet/Dry', dataType: DATA_TYPE_FLOAT, paramKey: 'wetDryMix' },
                 { name: 'Room Size', dataType: DATA_TYPE_FLOAT, paramKey: 'roomSize' },
                 { name: 'Damping', dataType: DATA_TYPE_FLOAT, paramKey: 'damping' }
@@ -4099,32 +3781,8 @@ export const nodeDefinitions = {
         const createPillSliderFunc = uiBuilder?.createPillSlider || createPillSlider;
 
         // Helper for creating pill sliders with handles
-        const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-            if (!createPillSliderFunc) {
-                console.error("createPillSlider function not found for Switch node UI.");
-                const errDiv = document.createElement('div'); errDiv.textContent="UI Error"; contentEl.appendChild(errDiv);
-                return null;
-            }
-            const row = document.createElement('div');
-            row.className = 'inline-controls pill-slider-container-row';
-            const handleElement = document.createElement('div');
-            const domHandleId = nodeClass?.getDomHandleId
-                ? nodeClass.getDomHandleId(node.id, 'input', paramKey) // Use paramKey for ID consistency
-                : `dom-handle-${node.id}-input-${paramKey.replace(/\s+/g, '')}`;
-            handleElement.id = domHandleId;
-            handleElement.classList.add('handle', 'handle-input'); // Class for Node.js to find
-            row.appendChild(handleElement);
-
-            const pillComponent = createPillSliderFunc({
-                labelText: pillLabelText, initialValue: initialValue,
-                min: min, max: max, step: step, valuePrecision: precision,
-                onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-            });
-            // createPillSlider should return the wrapper div
-            row.appendChild(pillComponent.getElement ? pillComponent.getElement() : pillComponent);
-            contentEl.appendChild(row);
-            return pillComponent;
-        };
+        const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
         // Input 'Switch' is standalone, its handle will be created by Node.js in inputsContainer.
 
@@ -4232,33 +3890,10 @@ export const nodeDefinitions = {
             ]
         },
         buildUI: (node, contentEl) => {
-            const createLabeledControlRow = (labelText, controlElement, needsLeftAlign = true) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls non-handled-row';
-                if (needsLeftAlign) row.style.paddingLeft = `calc(var(--handle-size, 12.8px) + var(--node-padding-horizontal, 10px) / 2)`;
-                if (labelText) row.appendChild(createLabel(labelText));
-                row.appendChild(controlElement);
-                contentEl.appendChild(row);
-                return controlElement;
-            };
+            const createLabeledControlRow = (label, control, indent = true) => createControlRow(contentEl, label, control, indent);
 
-            const createPillSliderWithHandleRow = (pillLabelText, paramKey, initialValue, min, max, step, precision = 2) => {
-                const row = document.createElement('div');
-                row.className = 'inline-controls pill-slider-container-row';
-                const handleElement = document.createElement('div');
-                handleElement.id = Node.getDomHandleId(node.id, 'input', paramKey);
-                handleElement.classList.add('handle', 'handle-input');
-                row.appendChild(handleElement);
-                const pillComponentWrapper = createPillSlider({
-                    labelText: pillLabelText, initialValue: initialValue,
-                    min: min, max: max, step: step, valuePrecision: precision,
-                    onChange: (newValue) => { node.updateState({ [paramKey]: newValue }); },
-                });
-                row.appendChild(pillComponentWrapper); 
-                contentEl.appendChild(row);
-                // Return BOTH so we can hide the entire row wrapper later
-                return { rowElement: row, pillWidget: pillComponentWrapper };
-            };
+            const createPillSliderWithHandleRow = (label, paramKey, value, min, max, step, precision = 2) =>
+                createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             // Tempo & Play/Pause
             node.internalElements.tempoPill = createPillSliderWithHandleRow("Tempo", 'tempo', node.state.tempo, 10, 960, 1, 0).pillWidget;
