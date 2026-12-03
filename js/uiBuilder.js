@@ -4,10 +4,9 @@ import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency mig
 import { MONOKAI } from './config.js';
 import { Node } from './Node.js';
 import { notifyUserEdit } from './editEvents.js';
-const SAFE_MONOKAI = MONOKAI || { /* ... fallbacks ... */
-    BG_DARKER: '#20211C', COMMENT: '#75715E', PURPLE: '#AE81FF', BLUE: '#66D9EF',
-    ORANGE: '#FD971F', COMMENT_LIGHT: '#474842', FG: '#F8F8F2',
-};
+// Live curve editors, so they can repaint when the theme changes.
+const liveCurveEditors = new Set();
+export function redrawAllCurveEditors() { liveCurveEditors.forEach(ed => ed.redraw()); }
 
 
 // ---------------------------------------------------------------------------
@@ -76,7 +75,7 @@ export function createLabel(text) {
     const label = document.createElement('div');
     label.textContent = text;
     label.style.fontSize = '0.75em';
-    label.style.color = 'var(--monokai-fg)';
+    label.style.color = 'var(--text)';
     label.style.marginRight = '3px';
     label.style.pointerEvents = 'none';
     label.style.flexGrow = '0';
@@ -339,16 +338,19 @@ export function createCurveEditor(options) {
         onPointsChange, onInteractionStart, onInteractionEnd
     } = options;
 
-    const resolvedColors = {
-        background: colors.background || SAFE_MONOKAI.BG_DARKER,
-        border: colors.border || SAFE_MONOKAI.COMMENT,
-        line: colors.line || SAFE_MONOKAI.PURPLE,
-        point: colors.point || SAFE_MONOKAI.BLUE,
-        selectedPointFill: colors.selectedPointFill || SAFE_MONOKAI.ORANGE,
-        draggingPointFill: colors.draggingPointFill || SAFE_MONOKAI.ORANGE, // Same as selected for now
-        markerLine: colors.markerLine || SAFE_MONOKAI.COMMENT_LIGHT,
-        pointBorder: colors.pointBorder || SAFE_MONOKAI.FG
-    };
+    // Explicit `colors` win; otherwise colours are read from the active theme each redraw.
+    const resolvedColors = {};
+    const resolveColors = () => Object.assign(resolvedColors, {
+        background: colors.background || MONOKAI.BG_DARKER,
+        border: colors.border || MONOKAI.BORDER,
+        line: colors.line || MONOKAI.PURPLE,
+        point: colors.point || MONOKAI.BLUE,
+        selectedPointFill: colors.selectedPointFill || MONOKAI.ACCENT,
+        draggingPointFill: colors.draggingPointFill || MONOKAI.ACCENT,
+        markerLine: colors.markerLine || MONOKAI.BORDER,
+        pointBorder: colors.pointBorder || MONOKAI.FG
+    });
+    resolveColors();
 
     const canvasContainer = document.createElement('div');
     canvasContainer.style.width = width; canvasContainer.style.height = height;
@@ -396,6 +398,9 @@ export function createCurveEditor(options) {
     }
 
     const redraw = () => {
+        resolveColors();
+        canvas.style.backgroundColor = resolvedColors.background;
+        canvas.style.border = `1px solid ${resolvedColors.border}`;
         dpr = window.devicePixelRatio || 1;
         const displayWidth = canvas.clientWidth; const displayHeight = canvas.clientHeight;
         if (displayWidth <= 0 || displayHeight <= 0) return;
@@ -583,10 +588,11 @@ export function createCurveEditor(options) {
         setPoints: (newPoints, suppressNotify = false) => { _updateAndNotify(newPoints, !suppressNotify); },
         getPoints: () => JSON.parse(JSON.stringify(editorCurrentPoints)),
         redraw: () => requestAnimationFrame(redraw),
-        destroy: () => { /* ... remove all NEWLY NAMED listeners ... */ canvas.removeEventListener('mousedown', handleMouseDown); document.removeEventListener('mousemove', handleDocumentMouseMove_Editor); document.removeEventListener('mouseup', handleDocumentMouseUp_Editor); canvas.removeEventListener('mousemove', handleCanvasMouseMoveForCursor_Editor); canvasContainer.removeEventListener('keydown', handleContainerKeyDown_Editor); if (instanceApi.resizeObserver) instanceApi.resizeObserver.disconnect(); if (canvasContainer.parentNode) canvasContainer.parentNode.removeChild(canvasContainer); },
+        destroy: () => { liveCurveEditors.delete(instanceApi); canvas.removeEventListener('mousedown', handleMouseDown); document.removeEventListener('mousemove', handleDocumentMouseMove_Editor); document.removeEventListener('mouseup', handleDocumentMouseUp_Editor); canvas.removeEventListener('mousemove', handleCanvasMouseMoveForCursor_Editor); canvasContainer.removeEventListener('keydown', handleContainerKeyDown_Editor); if (instanceApi.resizeObserver) instanceApi.resizeObserver.disconnect(); if (canvasContainer.parentNode) canvasContainer.parentNode.removeChild(canvasContainer); },
         getElement: () => canvasContainer
     };
     
+    liveCurveEditors.add(instanceApi);
     if (typeof ResizeObserver !== 'undefined') { const resizeObserver = new ResizeObserver(() => requestAnimationFrame(redraw)); resizeObserver.observe(canvasContainer); instanceApi.resizeObserver = resizeObserver; }
 
     return instanceApi;

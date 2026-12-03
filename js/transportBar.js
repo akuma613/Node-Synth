@@ -13,6 +13,7 @@
 // While zoomed in and playing, the view pages along to keep the playhead visible.
 import * as transport from './transport.js';
 import { MONOKAI } from './config.js';
+import { onThemeChange } from './theme.js';
 
 const MARGIN_X = 14;
 const RULER_H = 16;
@@ -140,6 +141,7 @@ export function initTransportBar(container) {
     });
 
     transport.onTransportChange(scheduleRender);
+    onThemeChange(scheduleRender);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleRender).observe(els.canvas);
     render();
 }
@@ -301,13 +303,13 @@ function drawTimeline(info, v) {
     ctx.fillStyle = MONOKAI.BG_DARKER; ctx.fillRect(0, 0, w, h);
     if (info.maxReached > 0) {
         const a = Math.max(clipL, X(0)), b = Math.min(clipR, X(info.maxReached));
-        if (b > a) { ctx.fillStyle = 'rgba(117,113,94,0.12)'; ctx.fillRect(a, RULER_H, b - a, h - RULER_H); }
+        if (b > a) { ctx.fillStyle = MONOKAI.SURFACE; ctx.fillRect(a, RULER_H, b - a, h - RULER_H); }
     }
 
     // Ruler: labelled major ticks at least ~70px apart, 5 minor ticks between; only the visible range.
     const major = niceStep((v.span / span) * 70);
     const minor = major / 5;
-    ctx.font = '10px Consolas, Monaco, monospace'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+    ctx.font = '10px ui-monospace, "SF Mono", Consolas, Menlo, monospace'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
     const tEnd = v.start + v.span * (w / span); // a bit past the right edge
     for (let i = Math.floor(v.start / minor); i * minor <= tEnd; i++) {
         const t = i * minor;
@@ -315,16 +317,16 @@ function drawTimeline(info, v) {
         const x = Math.round(X(t)) + 0.5;
         if (x < -1 || x > w + 1) continue;
         const isMajor = i % 5 === 0;
-        ctx.strokeStyle = isMajor ? MONOKAI.COMMENT : 'rgba(117,113,94,0.45)';
+        ctx.strokeStyle = isMajor ? MONOKAI.TEXT_DIM : MONOKAI.BORDER;
         ctx.beginPath(); ctx.moveTo(x, RULER_H - (isMajor ? 6 : 3)); ctx.lineTo(x, isMajor ? h - 3 : RULER_H); ctx.stroke();
         if (isMajor) { ctx.fillStyle = MONOKAI.COMMENT; ctx.fillText(fmtShort(t, major), x, 2); }
     }
-    ctx.strokeStyle = MONOKAI.COMMENT; ctx.beginPath(); ctx.moveTo(0, RULER_H + 0.5); ctx.lineTo(w, RULER_H + 0.5); ctx.stroke();
+    ctx.strokeStyle = MONOKAI.BORDER; ctx.beginPath(); ctx.moveTo(0, RULER_H + 0.5); ctx.lineTo(w, RULER_H + 0.5); ctx.stroke();
 
     // Cache bar (recorded) and stale span (simulated before, discarded by an edit)
     if (info.maxReached > 0) {
         if (info.cacheEnd < info.maxReached) {
-            ctx.fillStyle = 'rgba(117,113,94,0.6)';
+            ctx.fillStyle = MONOKAI.TEXT_DIM;
             const a = Math.max(clipL, X(info.cacheEnd)), b = Math.min(clipR, X(info.maxReached));
             for (let x = a; x < b; x += 6) ctx.fillRect(x, barY, Math.min(3, b - x), barH);
         }
@@ -336,12 +338,12 @@ function drawTimeline(info, v) {
     if (!v.fitted) {
         const full = info.viewEnd;
         const ox = MARGIN_X + (v.start / full) * span, ow = Math.max(4, (v.span / full) * span);
-        ctx.fillStyle = 'rgba(117,113,94,0.35)'; ctx.fillRect(MARGIN_X, h - 3, span, 3);
-        ctx.fillStyle = MONOKAI.YELLOW; ctx.fillRect(ox, h - 3, ow, 3);
+        ctx.fillStyle = MONOKAI.BORDER; ctx.fillRect(MARGIN_X, h - 3, span, 3);
+        ctx.fillStyle = MONOKAI.ACCENT; ctx.fillRect(ox, h - 3, ow, 3);
     }
 
     // Playhead: line + label box (Blender style). Off-screen -> small arrow at the edge.
-    const color = info.mode === transport.MODE_PLAYING && !info.replaying ? MONOKAI.GREEN : MONOKAI.BLUE;
+    const color = info.mode === transport.MODE_PLAYING && !info.replaying ? MONOKAI.GREEN : MONOKAI.ACCENT;
     const pxRaw = X(info.simTime);
     if (pxRaw < 0 || pxRaw > w) {
         const left = pxRaw < 0;
@@ -358,7 +360,7 @@ function drawTimeline(info, v) {
     const lw = ctx.measureText(label).width + 10;
     const lx = Math.max(1, Math.min(w - lw - 1, px - lw / 2));
     ctx.fillStyle = color; roundRect(ctx, lx, 0, lw, RULER_H, 3); ctx.fill();
-    ctx.fillStyle = MONOKAI.BG; ctx.fillText(label, lx + lw / 2, 3);
+    ctx.fillStyle = MONOKAI.ON_ACCENT; ctx.fillText(label, lx + lw / 2, 3);
 }
 
 function roundRect(ctx, x, y, w, h, r) {

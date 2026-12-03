@@ -11,6 +11,15 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
+## Themes
+Pick a theme at the bottom of the node palette (Monokai, Midnight, Daylight); the choice is remembered.
+All colours are role-based CSS custom properties defined per theme at the top of `style.css`
+(`--bg`, `--surface`, `--control`, `--text`, `--accent`, `--type-float`, `--cat-signal`, ...).
+To add a theme, copy one `:root[data-theme="..."]` block, change the values, and add it to `THEMES`
+in `js/theme.js`. Canvas drawing reads the same tokens through `MONOKAI` in `js/config.js` (refreshed
+on every switch), so use `MONOKAI.X` at draw time, or `var(--token)` in inline styles, never hex values.
+Nodes with canvases that only redraw on demand can define `onThemeChange(node)`.
+
 ## Deploying (cache-busting)
 GitHub Pages lets browsers cache files for ~10 minutes, which can mix old and new modules right after a
 deploy. `index.html` therefore loads everything through an import map with content hashes. **After changing

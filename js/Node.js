@@ -1,5 +1,5 @@
 // js/Node.js
-import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC, MONOKAI } from './config.js';
+import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC, MONOKAI, categorySlug } from './config.js';
 import { triggerEvaluation } from './evaluationEngine.js';
 
 
@@ -19,6 +19,7 @@ export class Node {
        this.element.id = this.id;
        this.element.className = 'node';
        this.element.dataset.type = this.type;
+       this.element.dataset.category = categorySlug(definition.category); // drives the header stripe colour
        this.element.style.left = `${this.x}px`;
        this.element.style.top = `${this.y}px`;
 

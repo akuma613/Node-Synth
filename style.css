@@ -1,227 +1,331 @@
-:root {
-    --monokai-bg: #272822;
-    --monokai-fg: #F8F8F2;
-    --monokai-comment: #75715E;
-    --monokai-pink: #F92672;
-    --monokai-green: #A6E22E;
-    --monokai-purple: #AE81FF;
-    --monokai-orange: #FD971F;
-    --monokai-blue: #66D9EF;
-    --monokai-yellow: #E6DB74;
-    --monokai-comment-light: #474842;
-    --monokai-bg-darker: #1E1F1C;
-    --monokai-bg-lighter: #3E3D32;
-    --monokai-bg-highlight: #32332B;
-    --monokai-blue-bright: #8BE9FD;
+/* ==========================================================================
+   Node-Synth stylesheet
+   1. Themes (role-based tokens)      5. Node cards
+   2. Shared metrics                  6. Controls (buttons, inputs, pills)
+   3. Base / layout                   7. Handles
+   4. Palette                         8. Node-specific bits, tooltip, transport
+   Every colour below comes from a token in section 1. To add a theme, copy a
+   :root[data-theme] block, change the values and add it to THEMES in js/theme.js.
+   ========================================================================== */
 
-    --grid-dot-color: #555;
-    --grid-dot-size: 1px;
-    --grid-spacing: 20px;
-    --selected-node-border-color: var(--monokai-orange);
-    --handle-size: 12.8px;
-    --filter-graph-height: 60px;
-    --handle-label-spacing: 8px; 
-    --node-padding-horizontal: 10px; /* For positioning handles on edge */
+/* ---------- 1. Themes ---------------------------------------------------- */
+:root, :root[data-theme="monokai"] {
+    color-scheme: dark;
+    --bg: #272822;            /* workspace */
+    --bg-deep: #1e1f1a;       /* inset areas: graphs, scopes, timeline */
+    --surface: #33342d;       /* node cards, panels */
+    --surface-raised: #3b3c34;/* node headers */
+    --control: #45463e;       /* buttons, inputs, sliders */
+    --control-hover: #505148;
+    --border: #55564c;
+    --text: #f8f8f2;
+    --text-dim: #a59f85;
+    --accent: #fd971f;        /* selection, focus, editing */
+    --on-accent: #1e1f1a;
+    --grid-dot: #45463d;
+    --shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    --c-green: #a6e22e; --c-red: #f92672; --c-blue: #66d9ef;
+    --c-purple: #ae81ff; --c-orange: #fd971f; --c-yellow: #e6db74;
+    --type-bool: #66d9ef; --type-float: #e6db74; --type-signal: #ae81ff; --type-generic: #a59f85;
+    --state-true: #a6e22e; --state-false: #f92672;
+    --cat-general: #a6e22e; --cat-float: #66d9ef; --cat-signal: #ae81ff;
+    --key-white: #e9e8de; --key-black: #1e1f1a; --key-label-white: #272822; --key-label-black: #a59f85;
 }
 
+:root[data-theme="midnight"] {
+    color-scheme: dark;
+    --bg: #0f141b;
+    --bg-deep: #0a0e13;
+    --surface: #161d26;
+    --surface-raised: #1c2530;
+    --control: #232d3a;
+    --control-hover: #2b3747;
+    --border: #2c3846;
+    --text: #e6edf3;
+    --text-dim: #8b98a8;
+    --accent: #2dd4bf;
+    --on-accent: #062a26;
+    --grid-dot: #1f2934;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --c-green: #4ade80; --c-red: #f87171; --c-blue: #60a5fa;
+    --c-purple: #c084fc; --c-orange: #fb923c; --c-yellow: #fbbf24;
+    --type-bool: #60a5fa; --type-float: #fbbf24; --type-signal: #c084fc; --type-generic: #8b98a8;
+    --state-true: #4ade80; --state-false: #f87171;
+    --cat-general: #4ade80; --cat-float: #60a5fa; --cat-signal: #c084fc;
+    --key-white: #d7dee7; --key-black: #0a0e13; --key-label-white: #161d26; --key-label-black: #8b98a8;
+}
+
+:root[data-theme="daylight"] {
+    color-scheme: light;
+    --bg: #eceff3;
+    --bg-deep: #f8fafc;
+    --surface: #ffffff;
+    --surface-raised: #f4f6f9;
+    --control: #eef1f5;
+    --control-hover: #e3e8ee;
+    --border: #d3d9e1;
+    --text: #1f2933;
+    --text-dim: #66717f;
+    --accent: #e8590c;
+    --on-accent: #ffffff;
+    --grid-dot: #c9cfd8;
+    --shadow: 0 4px 14px rgba(31, 41, 51, 0.12);
+    --c-green: #2f9e44; --c-red: #e03131; --c-blue: #1c7ed6;
+    --c-purple: #7048e8; --c-orange: #e8590c; --c-yellow: #b08800;
+    --type-bool: #1c7ed6; --type-float: #b08800; --type-signal: #7048e8; --type-generic: #66717f;
+    --state-true: #2f9e44; --state-false: #e03131;
+    --cat-general: #2f9e44; --cat-float: #1c7ed6; --cat-signal: #7048e8;
+    --key-white: #ffffff; --key-black: #343a40; --key-label-white: #66717f; --key-label-black: #e9ecef;
+}
+
+/* ---------- 2. Shared metrics -------------------------------------------- */
+:root {
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+    --radius-node: 10px;
+    --radius-control: 6px;
+    --control-height: 26px;
+    --handle-size: 12px;
+    --handle-label-spacing: 8px;
+    --node-padding-horizontal: 10px; /* handles sit on the node edge, half outside */
+    --filter-graph-height: 60px;
+}
+
+/* ---------- 3. Base / layout --------------------------------------------- */
 body {
-    font-family: 'Consolas', 'Monaco', monospace;
-    background-color: var(--monokai-bg);
-    color: var(--monokai-fg);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    background-color: var(--bg);
+    color: var(--text);
     display: flex;
     margin: 0;
     height: 100vh;
     overflow: hidden;
     user-select: none;
+    -webkit-font-smoothing: antialiased;
 }
+body.no-select, body.no-select * { user-select: none !important; }
 
-body.no-select, body.no-select * {
-    user-select: none !important;
-}
-
-#palette {
-    width: 200px;
-    background-color: var(--monokai-comment-light);
-    padding: 15px;
-    border-right: 2px solid var(--monokai-bg);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    z-index: 100;
-    overflow-y: auto;
-}
-
-#palette h2, #palette h3 {
-    margin-top: 0;
-    color: var(--monokai-green);
-    text-align: center;
-}
-#palette h3 {
-    margin-bottom: 5px;
-    font-size: 0.9em;
-}
-
-.palette-node {
-    background-color: var(--monokai-comment);
-    color: var(--monokai-fg);
-    padding: 10px;
-    border-radius: 5px;
-    text-align: center;
-    cursor: grab;
-    border: 1px solid var(--monokai-fg);
-}
-.palette-node:active { cursor: grabbing; }
-
-.zoom-controls {
-    display: flex;
-    justify-content: space-around;
-    margin: 15px 0;
-}
-
-#palette .zoom-controls button, #palette #clearWorkspaceMainPalette {
-    background-color: var(--monokai-blue);
-    color: var(--monokai-bg);
-    border: none;
-    padding: 8px 12px;
-    border-radius: 5px;
-    cursor: pointer;
-    font-weight: bold;
-    font-family: inherit;
-}
-#palette .zoom-controls button:hover, #palette #clearWorkspaceMainPalette:hover {
-    background-color: #52c4d8;
-}
-#palette #clearWorkspaceMainPalette {
-    background-color: var(--monokai-pink);
-    color: var(--monokai-fg);
-    margin-top: auto;
-    width: 100%;
-    box-sizing: border-box;
-}
-#palette #clearWorkspaceMainPalette:hover { background-color: #e01f65; }
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
 
 #workspace-container {
     flex-grow: 1;
     position: relative;
     overflow: hidden;
     cursor: grab;
-    background-color: var(--monokai-bg); 
+    background-color: var(--bg);
 }
 #workspace-container.panning { cursor: grabbing; }
 
 #workspace {
-    width: 5000px; 
+    width: 5000px;
     height: 5000px;
     position: absolute;
     top: 0;
     left: 0;
     transform-origin: 0 0;
     z-index: 5;
-    /* The 5000px layer itself is click-through so wires (SVG underneath) can be hovered and
-       clicked; nodes re-enable pointer events below. Empty-space clicks reach the container/SVG. */
+    /* The 5000px layer is click-through so wires (SVG underneath) can be hovered and clicked;
+       nodes re-enable pointer events. Empty-space clicks reach the container/SVG. */
     pointer-events: none;
 }
 #workspace .node { pointer-events: auto; }
 
+/* Wires */
 #connections-svg {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
     pointer-events: none;
-    z-index: 1; 
+    z-index: 1;
 }
 #connections-svg path {
     fill: none;
-    stroke-width: 3;
+    stroke-width: 2.5;
+    stroke-linecap: round;
     pointer-events: none; /* the invisible .connection-hit twin receives the mouse */
-    transition: stroke 0.1s ease-in-out, stroke-width 0.1s ease-in-out;
+    transition: stroke 0.12s ease, stroke-width 0.12s ease;
 }
-#connections-svg path.connection-hit {
-    stroke: transparent;
-    stroke-width: 14;
-    pointer-events: stroke;
-    cursor: pointer;
-}
-#connections-svg path.connection-hover {
-    stroke-width: 5;
-    filter: drop-shadow(0 0 3px rgba(248, 248, 242, 0.6));
-}
+#connections-svg path.connection-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+/* Wire colour = the data type, matching the handles at each end */
+#connections-svg path.connection-boolean { stroke: var(--type-bool); }
+#connections-svg path.connection-float { stroke: var(--type-float); }
+#connections-svg path.connection-generic { stroke: var(--type-generic); }
+#connections-svg path.connection-signal { stroke: var(--type-signal); stroke-dasharray: 7, 4; animation: flow-animation 1s linear infinite; }
+#connections-svg path.connection-true { stroke: var(--state-true) !important; }
+#connections-svg path.connection-false { stroke: var(--state-false) !important; }
+#connections-svg path.connection-hover { stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--text-dim)); }
 #connections-svg path.connection-selected {
-    stroke: var(--monokai-orange) !important;
-    stroke-width: 5;
+    stroke: var(--accent) !important;
+    stroke-width: 4.5;
     stroke-dasharray: 10, 4;
     animation: flow-animation 0.6s linear infinite;
-    filter: drop-shadow(0 0 4px rgba(253, 151, 31, 0.8));
+    filter: drop-shadow(0 0 4px var(--accent));
 }
-#connections-svg path.connection-boolean { stroke: var(--monokai-blue); }
-#connections-svg path.connection-float { stroke: var(--monokai-purple); }
-#connections-svg path.connection-generic { stroke: var(--monokai-comment); }
-#connections-svg path.connection-signal {
-    stroke: var(--monokai-purple);
-    stroke-dasharray: 7, 3;
-    animation: flow-animation 1s linear infinite;
-}
-@keyframes flow-animation { to { stroke-dashoffset: -10; } }
-#connections-svg path.connection-true { stroke: var(--monokai-green) !important; }
-#connections-svg path.connection-false { stroke: var(--monokai-pink) !important; }
-#connections-svg path.temp-line {
-    stroke: var(--monokai-orange);
-    stroke-dasharray: 5,5;
-    stroke-width: 2;
-}
+#connections-svg path.temp-line { stroke: var(--accent); stroke-dasharray: 5, 5; stroke-width: 2; }
+@keyframes flow-animation { to { stroke-dashoffset: -11; } }
 
+/* ---------- 4. Palette --------------------------------------------------- */
+#palette {
+    width: 210px;
+    flex-shrink: 0;
+    background-color: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 100;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+#palette h2 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    display: flex; align-items: center; gap: 8px;
+}
+#palette h2::before {
+    content: ""; width: 18px; height: 18px; border-radius: 5px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--cat-general), var(--cat-float) 55%, var(--cat-signal));
+}
+#palette h3 {
+    margin: 12px 0 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    display: flex; align-items: center; gap: 6px;
+}
+#palette h3::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cat-color, var(--text-dim)); }
+#palette hr { display: none; }
+#palette [data-category="general"] { --cat-color: var(--cat-general); }
+#palette [data-category="float"] { --cat-color: var(--cat-float); }
+#palette [data-category="signal"] { --cat-color: var(--cat-signal); }
 
-/* --- Node Layout (Single Column) --- */
+.palette-node {
+    position: relative;
+    padding: 6px 10px 6px 14px;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: 13px;
+    cursor: grab;
+    border: 1px solid transparent;
+    transition: background-color 0.1s ease, border-color 0.1s ease;
+}
+.palette-node::before {
+    content: ""; position: absolute; left: 5px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px;
+    background: var(--cat-color, var(--text-dim)); opacity: 0.8;
+}
+.palette-node:hover { background-color: var(--control); border-color: var(--border); }
+.palette-node:active { cursor: grabbing; }
+
+.zoom-controls {
+    display: flex;
+    margin: 14px 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+}
+#palette .zoom-controls button {
+    flex: 1;
+    background: var(--control);
+    color: var(--text);
+    border: none;
+    border-right: 1px solid var(--border);
+    height: var(--control-height);
+    cursor: pointer;
+    font: 600 12px var(--font-ui);
+}
+#palette .zoom-controls button:last-child { border-right: none; }
+#palette .zoom-controls button:hover { background: var(--control-hover); }
+#palette #clearWorkspaceMainPalette {
+    margin-top: auto;
+    width: 100%;
+    height: 30px;
+    background: transparent;
+    color: var(--c-red);
+    border: 1px solid var(--c-red);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    font: 600 12px var(--font-ui);
+}
+#palette #clearWorkspaceMainPalette:hover { background: var(--c-red); color: var(--on-accent); }
+.palette-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.palette-footer label { font-size: 11px; color: var(--text-dim); }
+.palette-footer select {
+    flex: 1;
+    height: 24px;
+    background: var(--control);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    font: 12px var(--font-ui);
+    padding: 0 4px;
+    cursor: pointer;
+}
+.build-tag { font-size: 10px; color: var(--text-dim); text-align: center; margin-top: 6px; font-family: var(--font-mono); opacity: 0.7; }
+
+/* ---------- 5. Node cards ------------------------------------------------ */
 .node {
     position: absolute;
-    background-color: var(--monokai-comment-light);
-    border: 1px solid var(--monokai-comment);
-    border-radius: 8px;
-    min-width: 220px; /* Increased min-width slightly for edge handles */
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-node);
+    min-width: 220px;
     max-width: 400px;
     width: auto;
     cursor: move;
     display: flex;
     flex-direction: column;
-    box-shadow: 3px 3px 5px rgba(0,0,0,0.2);
+    box-shadow: var(--shadow);
     user-select: none;
-    /* overflow: hidden; Changed to visible to allow handles to poke out */
-    overflow: visible; 
-    padding: 0 var(--node-padding-horizontal); /* Horizontal padding for handle space */
+    overflow: visible; /* handles poke out of the edges */
+    padding: 0 var(--node-padding-horizontal);
     box-sizing: border-box;
+    --cat-color: var(--text-dim);
 }
+.node[data-category="general"] { --cat-color: var(--cat-general); }
+.node[data-category="float"] { --cat-color: var(--cat-float); }
+.node[data-category="signal"] { --cat-color: var(--cat-signal); }
 .node.selected {
-    border-color: var(--selected-node-border-color) !important;
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 1px var(--accent), var(--shadow);
     z-index: 15 !important;
 }
 
 .node-title {
-    font-weight: bold;
-    color: var(--monokai-yellow);
-    padding: 8px 0; /* Padding adjusted due to parent node padding */
-    border-bottom: 1px solid var(--monokai-comment);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border);
+    border-top: 3px solid var(--cat-color); /* category stripe */
+    border-radius: var(--radius-node) var(--radius-node) 0 0;
+    padding: 7px var(--node-padding-horizontal) 7px;
+    margin: -1px calc(-1 * var(--node-padding-horizontal) - 1px) 0;
     text-align: center;
     box-sizing: border-box;
-    user-select: none;
     pointer-events: none;
     flex-shrink: 0;
-    margin: 0 calc(-1 * var(--node-padding-horizontal)); /* Counteract parent padding for full width */
-    padding-left: var(--node-padding-horizontal);
-    padding-right: var(--node-padding-horizontal);
-
 }
 
 .node-main-content {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 0; /* Vertical padding, horizontal handled by .node */
+    padding: 10px 0;
     flex-grow: 1;
     box-sizing: border-box;
 }
-
 .node-outputs-container,
 .node-specific-content,
 .node-inputs-container {
@@ -229,386 +333,292 @@ body.no-select, body.no-select * {
     flex-direction: column;
     width: 100%;
     box-sizing: border-box;
-    position: relative; /* For absolute positioning of handles */
+    position: relative;
 }
+.node-outputs-container { order: 0; gap: 2px; }
+.node-specific-content { order: 1; gap: 6px; }
+.node-inputs-container { order: 2; gap: 2px; }
+.node-specific-content > * { max-width: 100%; box-sizing: border-box; }
 
-.node-outputs-container { order: 0; gap: 3px; }
-.node-specific-content { order: 1; gap: 8px; }
-.node-inputs-container { order: 2; gap: 3px; }
-
-
-/* UI Controls within node-specific-content */
-.node-specific-content > * { /* Graphs, buttons, inline-control rows */
-    max-width: 100%;
-    box-sizing: border-box;
-}
+/* Rows inside node content */
 .node-specific-content .inline-controls {
     display: flex;
     gap: 8px;
     align-items: center;
     width: 100%;
     pointer-events: auto;
-    position: relative; /* For positioning input handles next to it */
-    padding: 2px 0; /* Give some breathing room for handle alignment */
-    min-height: calc(var(--handle-size) + 4px); /* Ensure row is tall enough for handle */
+    position: relative;
+    padding: 1px 0;
+    min-height: calc(var(--handle-size) + 6px);
 }
-/* Input handle circle that's part of an inline-controls row */
 .node-specific-content .inline-controls > .handle.handle-input {
     position: absolute;
-    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) + 0px); /* Poke outside node padding */
+    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2));
     top: 50%;
     transform: translateY(-50%);
-    /* Other handle styles (size, border, etc.) apply */
 }
-
 .node-specific-content .inline-controls label {
-    font-size: 0.75em;
-    color: var(--monokai-fg);
+    font-size: 11px;
+    color: var(--text-dim);
     pointer-events: none;
     flex-shrink: 0;
     white-space: nowrap;
     min-width: 60px;
     text-align: left;
-    margin-left: calc(var(--handle-size) / 2 + 4px); /* Make space for handle if it's inside */
-                                                    /* This margin is if handle is part of inline-controls flow */
-                                                    /* If handle is absolute, this might not be needed or adjusted */
+    margin-left: calc(var(--handle-size) / 2 + 4px);
 }
 .node-specific-content .inline-controls input,
 .node-specific-content .inline-controls select,
-.node-specific-content .inline-controls button {
-    flex-grow: 1;
-    min-width: 40px;
-}
-/* General styling for input elements inside nodes, from uiBuilder */
+.node-specific-content .inline-controls button { flex-grow: 1; min-width: 40px; }
+.node-specific-content .inline-controls.non-handled-row { justify-content: flex-start; padding-left: 2px; }
+.node-specific-content .inline-controls.non-handled-row > div:first-child:not(:only-child) { color: var(--text-dim); font-size: 11px !important; }
+.node-specific-content .inline-controls.non-handled-row.centered-row { justify-content: center; padding-left: 0; }
+.node-specific-content .inline-controls.button-container-row { justify-content: center; }
+
+/* ---------- 6. Controls -------------------------------------------------- */
 .node-specific-content button,
 .node-specific-content select,
 .node-specific-content input[type="number"],
 .node-specific-content input[type="text"] {
     pointer-events: auto;
-    background-color: var(--monokai-comment);
-    color: var(--monokai-fg);
-    /* REMOVE default border */
-    border: 1px solid transparent; /* Keep 1px transparent for layout consistency on hover */
-    border-radius: 3px;
-    padding: 5px 8px;
+    height: var(--control-height);
+    background-color: var(--control);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 0 8px;
     box-sizing: border-box;
-    text-align: center; 
-    font-family: inherit;
-    font-size: 0.9em;
+    text-align: center;
+    font: 12px var(--font-ui);
     user-select: auto;
     margin: 0;
-    transition: border-color 0.15s ease-in-out; /* For smooth border appearance */
+    outline: none;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
 }
-
+.node-specific-content input[type="number"],
+.node-specific-content input[type="text"] { font-family: var(--font-mono); }
+.node-specific-content select { text-align-last: center; cursor: pointer; }
+.node-specific-content button { cursor: pointer; font-weight: 600; }
 .node-specific-content button:hover,
 .node-specific-content select:hover,
-.node-specific-content input[type="number"]:hover, /* Add hover for inputs too */
-.node-specific-content input[type="text"]:hover {
-    border-color: var(--monokai-blue); /* Blue border on hover */
+.node-specific-content input[type="number"]:hover,
+.node-specific-content input[type="text"]:hover { background-color: var(--control-hover); }
+.node-specific-content input[type="number"]:focus,
+.node-specific-content input[type="text"]:focus,
+.node-specific-content select:focus-visible,
+.node-specific-content button:focus-visible { border-color: var(--accent); }
+.node-specific-content button:active { transform: translateY(1px); }
+
+/* Toggle buttons (Input 0/1, Clamp, Play, Gate mode): green when on */
+.node-specific-content button.active-toggle {
+    background-color: var(--state-true);
+    border-color: var(--state-true);
+    color: var(--on-accent);
+}
+.node-specific-content button.node-toggle-display-button {
+    min-width: 64px;
+    height: 32px;
+    font: 700 16px var(--font-mono);
 }
 
-.node-specific-content input[type="number"]:focus, /* Keep focus style for accessibility */
-.node-specific-content input[type="text"]:focus {
-    background-color: #575852; /* Optional: different focus background */
-    border-color: transparent; /* Green border on focus for inputs */
+/* Pill sliders: drag horizontally or click to type */
+.pill-slider-wrapper { display: flex; align-items: center; width: 100%; position: relative; }
+.pill-slider {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    height: var(--control-height);
+    background-color: var(--control);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    cursor: ew-resize;
+    font-size: 12px;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
 }
-
-.node-specific-content button:active { /* Visual feedback for click */
-    background-color: #575852; /* Slightly darker when pressed */
+.pill-slider:hover { background-color: var(--control-hover); }
+.pill-slider.editing { cursor: text; border-color: var(--accent); }
+.pill-slider-label { pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; color: var(--text-dim); }
+.pill-slider-value { pointer-events: none; font: 600 12px var(--font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill-slider-input-edit {
+    flex-grow: 1;
+    background-color: transparent;
+    color: var(--accent);
+    border: none;
+    outline: none;
+    text-align: right;
+    font: 600 12px var(--font-mono);
+    padding: 0;
+    width: 60px;
 }
+body.pill-dragging { cursor: ew-resize !important; }
+.pill-slider-wrapper > .handle.handle-input {
+    position: absolute;
+    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) - 2px);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+}
+.pill-slider-note-hint { font-size: 0.85em; color: var(--type-signal); margin: 0 5px; pointer-events: none; }
 
-/* --- Value read-outs (Output Display, Latch, Float-to-Gate, Map Range, Keyboard) --- */
+/* Value read-outs (Output Display, Latch, Float-to-Gate, Map Range, Keyboard) */
 .node-value {
-    font-size: 1.3em;
-    font-weight: bold;
+    font: 700 18px var(--font-mono);
     text-align: center;
-    padding: 4px 0;
-    color: var(--monokai-fg);
+    padding: 6px 0;
+    color: var(--text);
     font-variant-numeric: tabular-nums;
     white-space: pre-line;
     pointer-events: none;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
 }
-.float-input-display {
-    font-size: 0.75em;
-    text-align: center;
-    min-height: 1em;
-    color: var(--monokai-purple);
-    pointer-events: none;
+.float-input-display { font: 11px var(--font-mono); text-align: center; min-height: 1em; color: var(--type-signal); pointer-events: none; }
+
+/* ---------- 7. Handles --------------------------------------------------- */
+.handle-wrapper {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    position: relative;
+    padding: 2px 0;
+    box-sizing: border-box;
+    min-height: calc(var(--handle-size) + 6px);
+}
+.handle-label { font-size: 12px; color: var(--text-dim); }
+.handle-wrapper-output .handle-label { text-align: right; flex-grow: 1; padding-right: calc(var(--handle-size) / 2 + 2px); }
+.handle-wrapper-output .handle {
+    position: absolute;
+    right: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2));
+    top: 50%;
+    transform: translateY(-50%);
+}
+.handle-wrapper-input.standalone-handle .handle-label { text-align: left; flex-grow: 1; margin-left: calc(var(--handle-size) / 2 + 4px); }
+.handle-wrapper-input.standalone-handle .handle {
+    position: absolute;
+    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2));
+    top: 50%;
+    transform: translateY(-50%);
 }
 
-/* Toggle buttons (Input 0/1, Clamp enable, Play, Gate mode): green when on */
-.node-specific-content button.active-toggle {
-    background-color: var(--monokai-green);
-    color: var(--monokai-bg);
-    font-weight: bold;
+.handle {
+    width: var(--handle-size);
+    height: var(--handle-size);
+    border: 2px solid var(--surface);   /* ring in the card colour so the dot reads cleanly on the edge */
+    box-shadow: 0 0 0 1px var(--border);
+    border-radius: 50%;
+    cursor: crosshair;
+    z-index: 10;
+    transition: background-color 0.1s ease, box-shadow 0.12s ease, border-radius 0.15s ease;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    background-color: var(--type-generic);
 }
-.node-specific-content button.node-toggle-display-button {
-    min-width: 60px;
-    font-size: 1.1em;
-    font-weight: bold;
-}
-.node-specific-content .inline-controls.non-handled-row {
-    justify-content: flex-start;
-    padding-left: 4px; /* one consistent indent for label+control rows (was 4 different inline values) */
-}
-.node-specific-content .inline-controls.non-handled-row.centered-row { justify-content: center; padding-left: 0; }
-.node-specific-content .inline-controls.button-container-row { justify-content: center; }
+.handle:hover { box-shadow: 0 0 0 2px var(--accent); }
+.handle.boolean { background-color: var(--type-bool); }
+.handle.float { background-color: var(--type-float); }
+.handle.generic { background-color: var(--type-generic); }
+.handle.signal { border-radius: 3px; background-color: var(--type-signal) !important; transform: translateY(-50%) rotate(45deg) !important; }
+.handle.boolean.handle-state-true { background-color: var(--state-true) !important; }
+.handle.boolean.handle-state-false { background-color: var(--state-false) !important; }
 
-/* Switch node: label showing which input (A/B) is active */
-.switch-active-indicator { color: var(--monokai-blue); font-weight: bold; }
+/* ---------- 8. Node-specific bits ---------------------------------------- */
+.switch-active-indicator { color: var(--type-bool); font-weight: 700; }
+.sequencer-cell { transition: background-color 0.05s linear, filter 0.1s; border-radius: 3px !important; }
+.sequencer-cell:hover { filter: brightness(1.2); }
 
-/* Beat sequencer cells (colours are set inline from state) */
-.sequencer-cell { transition: background-color 0.05s linear, filter 0.1s; }
-.sequencer-cell:hover { filter: brightness(1.25); }
-
-/* Keyboard node: let keys wrap instead of overflowing the node */
 .node .visual-keyboard-container {
     flex-wrap: wrap !important;
     height: auto !important;
     overflow: visible !important;
     gap: 2px;
+    background: var(--bg-deep) !important;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control) !important;
 }
 .node .visual-keyboard-container .visual-key {
     flex: 1 0 18px !important;
     max-width: 26px;
     height: 26px !important;
     margin-right: 0 !important;
+    font-family: var(--font-mono);
 }
 
-.canvas-container, .audio-visualizer-canvas, .filter-graph-canvas, .freq-labels-canvas {
-    width: 100% !important; box-sizing: border-box;
-}
-
-/* Handle Layout for standalone handles (in .io-container) and output handles */
-.handle-wrapper {
-    display: flex; /* Label and Handle in a row */
-    align-items: center;
-    width: 100%; /* Full width of its container */
-    position: relative; /* For absolute positioning of handle circle */
-    padding: 2px 0;
-    box-sizing: border-box;
-    min-height: calc(var(--handle-size) + 4px);
-}
-
-/* Output Handles: Label on left, Handle on right edge */
-.handle-wrapper-output .handle-label {
-    text-align: right; /* Output labels right-aligned */
-    flex-grow: 1;
-    padding-right: calc(var(--handle-size) / 2 + 2px); /* Make space for handle */
-}
-.handle-wrapper-output .handle {
-    position: absolute;
-    right: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) + 0px); /* Poke outside node padding */
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-/* Input Handles NOT part of an inline-control (standalone in inputsContainer) */
-/* Label on left, Handle on left edge */
-.handle-wrapper-input.standalone-handle .handle-label {
-    text-align: left;
-    flex-grow: 1;
-    margin-left: calc(var(--handle-size) / 2 + 4px); /* Make space for handle */
-}
-.handle-wrapper-input.standalone-handle .handle {
-    position: absolute;
-    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) + 0px); /* Poke outside node padding */
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-
-/* General Handle Appearance (the circle/square itself) */
-.handle {
-    width: var(--handle-size);
-    height: var(--handle-size);
-    border: 1px solid var(--monokai-fg);
-    border-radius: 50%;
-    cursor: crosshair;
-    z-index: 10;
-    transition: background-color 0.1s ease-in-out, transform 0.15s ease-in-out, border-radius 0.15s ease-in-out;
-    box-sizing: border-box;
+.canvas-container, .audio-visualizer-canvas, .filter-graph-canvas, .freq-labels-canvas { width: 100% !important; box-sizing: border-box; }
+.audio-visualizer-canvas, .filter-graph-canvas { border-radius: var(--radius-control); border: 1px solid var(--border); display: block; }
+.node-specific-content canvas { border-radius: var(--radius-control); }
+.node-specific-content .lfo-wave-icon-canvas {
+    background-color: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 4px;
     flex-shrink: 0;
-    background-color: var(--monokai-bg); /* Ensure it's visible over node bg */
+    width: 30px !important;
+    height: 22px !important;
+    box-sizing: border-box;
 }
+.node .handle-wrapper-output.custom-output-layout { justify-content: flex-start; }
+.node .handle-wrapper-output.custom-output-layout-right-aligned .output-data-value {
+    font: 600 12px var(--font-mono);
+    min-width: 50px;
+    text-align: left;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.node-specific-content .harmonic-graph-canvas { width: 100%; height: 100px; box-sizing: border-box; }
 
-/* Specific Handle Visuals (colors, shapes) - these remain the same */
-.handle.signal { border-radius: 3px; background-color: var(--monokai-purple) !important; transform: translateY(-50%) rotate(45deg) !important; } /* Ensure transform for signal on edge */
-.handle.boolean { background-color: var(--monokai-blue); }
-.handle.float { background-color: var(--monokai-yellow); }
-.handle.generic { background-color: var(--monokai-comment); }
-.handle.boolean.handle-state-true { background-color: var(--monokai-green) !important; }
-.handle.boolean.handle-state-false { background-color: var(--monokai-pink) !important; }
-
-/* Tooltip style remains the same */
+/* Tooltip */
 #handle-tooltip {
     position: absolute;
-    background-color: var(--monokai-comment-light);
-    color: var(--monokai-fg);
-    padding: 3px 6px;
-    border-radius: 3px;
-    border: 1px solid var(--monokai-comment);
-    font-size: 0.8em;
+    background-color: var(--surface-raised);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    font: 11px var(--font-mono);
     z-index: 200;
     pointer-events: none;
     display: none;
 }
 
-.pill-slider-wrapper { /* If you need a wrapper around handle + pill */
-    display: flex;
-    align-items: center;
-    width: 100%;
-    position: relative; /* For potential absolute handle */
-}
-
-/* The main pill container */
-.pill-slider {
-    display: flex;
-    justify-content: space-between; /* Label left, value right */
-    align-items: center;
-    width: 100%; /* Takes full width available in its row */
-    background-color: var(--monokai-comment);
-    color: var(--monokai-fg);
-    border: 1px solid transparent;
-    border-radius: 20px; /* Rounded pill shape */
-    padding: 6px 12px;
-    box-sizing: border-box;
-    cursor: ew-resize; /* Indicate horizontal dragging */
-    font-size: 0.8em;
-    min-height: calc(var(--handle-size) + 8px); /* Ensure it's decently tall */
-    transition: border-color 0.2s;
-    margin-left: 0; /* Default, adjust if handle is part of this element */
-}
-
-.pill-slider:hover {
-    border-color: var(--monokai-blue);
-}
-
-.pill-slider.editing {
-    cursor: text;
-    border-color: var(--monokai-orange);
-}
-
-.pill-slider-label {
-    pointer-events: none; /* Click through label to pill */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-right: 8px;
-}
-
-.pill-slider-value {
-    pointer-events: none; /* Click through value to pill */
-    font-weight: bold;
-    white-space: nowrap;
-}
-
-.pill-slider-input-edit { /* The text input when editing */
-    flex-grow: 1;
-    background-color: transparent;
-    color: var(--monokai-pink);
-    border: none;
-    outline: none;
-    text-align: right;
-    font-family: inherit;
-    font-size: inherit;
-    padding: 0;
-    width: 60px; /* Start with a decent width, can grow */
-}
-
-body.pill-dragging {
-    cursor: ew-resize !important;
-}
-
-/* If the handle circle is prepended to the pill-slider-wrapper */
-.pill-slider-wrapper > .handle.handle-input {
-    position: absolute;
-    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) - 2px);
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 1; /* Above the pill if overlapping slightly */
-}
-.pill-slider-wrapper > .pill-slider {
-    /* If handle is outside, pill doesn't need margin for it */
-    margin-left: 0; 
-}
-
-.pill-slider-note-hint {
-    font-size: 0.8em;
-    color: var(--monokai-purple);
-    margin-left: 5px; /* Space after label */
-    margin-right: 5px; /* Space before value */
-    pointer-events: none;
-}
-
-.node-specific-content .lfo-wave-icon-canvas {
-    background-color: var(--monokai-comment); /* Or transparent */
-    border: 1px solid var(--monokai-comment);
-    border-radius: 3px;
-    flex-shrink: 0;
-    width: 28px !important; /* CSS display size for the icon canvas */
-    height: 20px !important;
-    box-sizing: border-box;
-}
-
-/* For the "88 int-to-key freq" node's custom output layout */
-.node .handle-wrapper-output.custom-output-layout {
-    /* `display: flex; align-items: center;` is default for .handle-wrapper */
-    justify-content: flex-start; /* Aligns [Data] [Label] to the left */
-}
-
-.node .handle-wrapper-output.custom-output-layout-right-aligned .output-data-value {
-    font-weight: bold;
-    min-width: 50px; /* Adjust as needed for number width, e.g., "100.00 Hz" */
-    text-align: left; /* Data value itself is left-aligned within its span */
-    /* margin-right is handled by label's margin-left in JS */
-    white-space: nowrap;
-    font-size: 0.9em;
-    flex-shrink: 0; /* Prevent data value from shrinking */
-}
-
-/* In style.css */
-.node-specific-content .harmonic-graph-canvas { /* If you wrap canvas in a div with this class */
-    width: 100%; /* Make canvas take full width of its container */
-    height: 100px; /* Or desired height */
-    box-sizing: border-box;
-}
-/* --- Transport / timeline (Blender-style, docked at the bottom of the workspace) --- */
+/* Transport / timeline (docked at the bottom of the workspace) */
 #transport-bar {
     position: absolute;
     left: 0; right: 0; bottom: 0;
     display: flex;
     flex-direction: column;
-    background-color: var(--monokai-comment-light);
-    border-top: 2px solid var(--monokai-bg);
-    box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.35);
+    background-color: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.18);
     z-index: 50;
     cursor: default;
-    font-size: 0.85em;
+    font-size: 12px;
 }
-#transport-bar .tb-row {
-    display: flex; align-items: center; gap: 6px;
-    padding: 5px 10px;
-}
-#transport-bar .tb-sep { width: 1px; height: 20px; background: var(--monokai-comment); margin: 0 4px; }
+#transport-bar .tb-row { display: flex; align-items: center; gap: 4px; padding: 5px 10px; }
+#transport-bar .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; }
 #transport-bar button {
-    min-width: 32px; height: 26px; padding: 0 6px;
-    border: 1px solid var(--monokai-comment);
-    border-radius: 5px;
-    background: var(--monokai-bg);
-    color: var(--monokai-fg);
-    font-size: 12px; letter-spacing: -2px;
-    cursor: pointer; font-family: inherit;
+    min-width: 32px; height: var(--control-height); padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--control);
+    color: var(--text);
+    font-size: 11px; letter-spacing: -2px;
+    cursor: pointer; font-family: var(--font-ui);
+    transition: background-color 0.12s ease, border-color 0.12s ease;
 }
-#transport-bar button:hover { border-color: var(--monokai-blue); }
-#transport-bar .tb-play { min-width: 44px; color: var(--monokai-green); font-size: 14px; letter-spacing: 0; }
-#transport-bar .tb-play.playing { background: var(--monokai-green); color: var(--monokai-bg); }
-#transport-bar .tb-fit { letter-spacing: 0; font-size: 11px; color: var(--monokai-comment); }
-#transport-bar .tb-fit.active { color: var(--monokai-yellow); border-color: var(--monokai-yellow); }
-#transport-bar .tb-status { width: 64px; text-align: center; font-weight: bold; letter-spacing: 0.05em; font-size: 0.85em; color: var(--monokai-comment); }
-#transport-bar .tb-status[data-mode="live"] { color: var(--monokai-green); }
-#transport-bar .tb-status[data-mode="replay"] { color: var(--monokai-blue); }
-#transport-bar .tb-status[data-mode="paused"] { color: var(--monokai-orange); }
-#transport-bar .tb-time { color: var(--monokai-yellow); font-variant-numeric: tabular-nums; font-size: 1.1em; }
-#transport-bar .tb-info { margin-left: auto; color: var(--monokai-comment); font-size: 0.85em; }
+#transport-bar button:hover { background: var(--control-hover); }
+#transport-bar .tb-play { min-width: 46px; color: var(--state-true); font-size: 13px; letter-spacing: 0; }
+#transport-bar .tb-play.playing { background: var(--state-true); border-color: var(--state-true); color: var(--on-accent); }
+#transport-bar .tb-fit { letter-spacing: 0; font-size: 11px; color: var(--text-dim); }
+#transport-bar .tb-fit.active { color: var(--accent); border-color: var(--accent); }
+#transport-bar .tb-status { width: 64px; text-align: center; font-weight: 700; letter-spacing: 0.08em; font-size: 10.5px; color: var(--text-dim); }
+#transport-bar .tb-status[data-mode="live"] { color: var(--state-true); }
+#transport-bar .tb-status[data-mode="replay"] { color: var(--type-bool); }
+#transport-bar .tb-status[data-mode="paused"] { color: var(--accent); }
+#transport-bar .tb-time { color: var(--text); font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; }
+#transport-bar .tb-info { margin-left: auto; color: var(--text-dim); font-size: 11px; }
 #transport-bar .tb-timeline { display: block; width: 100%; height: 48px; cursor: grab; touch-action: none; }

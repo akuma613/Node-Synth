@@ -15,7 +15,8 @@ import * as utils from './utils.js';
 import { Node } from './Node.js';
 import * as transport from './transport.js';
 import * as transportBar from './transportBar.js';
-import { NODE_CATEGORIES } from './config.js';
+import { NODE_CATEGORIES, categorySlug } from './config.js';
+import * as theme from './theme.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
 
@@ -29,7 +30,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, nodeManager, connectionManager, workspaceManager, selectionManager,
-    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar,
+    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -67,13 +68,7 @@ function populatePalette() {
        if (!categories[categoryName]) continue;
 
        const categoryTitle = document.createElement('h3');
-       if (categoryName === NODE_CATEGORIES.GENERAL) categoryTitle.style.color = 'var(--monokai-green)';
-       else if (categoryName === NODE_CATEGORIES.FLOAT) categoryTitle.style.color = 'var(--monokai-purple)';
-       else if (categoryName === NODE_CATEGORIES.SIGNAL) categoryTitle.style.color = 'var(--monokai-orange)';
-       else categoryTitle.style.color = 'var(--monokai-yellow)';
-
-       categoryTitle.style.textAlign = 'center';
-       categoryTitle.style.marginBottom = '5px';
+       categoryTitle.dataset.category = categorySlug(categoryName);
        categoryTitle.textContent = categoryName;
        palette.appendChild(categoryTitle);
 
@@ -82,6 +77,7 @@ function populatePalette() {
            paletteNode.className = 'palette-node';
            paletteNode.draggable = true;
            paletteNode.dataset.type = item.type;
+           paletteNode.dataset.category = categorySlug(item.definition.category);
 
            let paletteText = item.definition.paletteLabel;
            if (!paletteText) {
@@ -99,12 +95,6 @@ function populatePalette() {
            });
        });
 
-       if (sortedCategoryNames.indexOf(categoryName) < sortedCategoryNames.length - 1) {
-           const hr = document.createElement('hr');
-           hr.style.borderColor = 'var(--monokai-comment)';
-           hr.style.margin = '10px 0';
-           palette.appendChild(hr);
-       }
    }
 
    const zoomControlsDiv = document.createElement('div');
@@ -120,6 +110,16 @@ function populatePalette() {
    clearButtonElement.id = 'clearWorkspaceMainPalette';
    clearButtonElement.textContent = 'Clear Workspace';
    palette.appendChild(clearButtonElement);
+
+   const footer = document.createElement('div');
+   footer.className = 'palette-footer';
+   footer.innerHTML = `<label for="theme-select">Theme</label><select id="theme-select">${
+       theme.THEMES.map(t => `<option value="${t.id}">${t.label}</option>`).join('')}</select>`;
+   palette.appendChild(footer);
+   const themeSelect = footer.querySelector('select');
+   themeSelect.value = theme.getTheme();
+   themeSelect.addEventListener('change', () => { theme.setTheme(themeSelect.value); themeSelect.blur(); });
+   theme.onThemeChange(id => { themeSelect.value = id; });
 
    const buildTag = document.createElement('div');
    buildTag.className = 'build-tag';
@@ -147,7 +147,7 @@ function showBanner(text, color) {
     const div = document.createElement('div');
     div.textContent = text;
     Object.assign(div.style, {
-        backgroundColor: color, color: 'var(--monokai-bg)', padding: '10px', textAlign: 'center',
+        backgroundColor: color, color: 'var(--on-accent)', padding: '10px', textAlign: 'center',
         position: 'fixed', bottom: '0', left: '0', width: '100%', zIndex: '1000',
     });
     document.body.appendChild(div);
@@ -168,9 +168,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // AudioContext first, then the custom AudioWorklet processors (reverb, noise, harmonic synth).
     const audioCtx = audioManager.initAudioContext();
     if (!audioCtx) {
-        showBanner("Error: Web Audio API could not be initialized. Audio features are disabled.", 'var(--monokai-pink)');
+        showBanner("Error: Web Audio API could not be initialized. Audio features are disabled.", 'var(--c-red)');
     } else if (!audioCtx.audioWorklet) {
-        showBanner("Warning: AudioWorklet API not supported. Advanced audio features may be limited.", 'var(--monokai-orange)');
+        showBanner("Warning: AudioWorklet API not supported. Advanced audio features may be limited.", 'var(--c-orange)');
     } else {
         try {
             // Resolve through the import map so the worklet file gets the same cache-busting hash.
@@ -187,6 +187,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     workspaceManager.initWorkspaceInteractions();
     selectionManager.initSelectionHotkeys();
     populatePalette();
+    // Repaint things drawn with theme colours (canvases, a few inline colours) when the theme changes.
+    theme.onThemeChange(() => {
+        for (const node of nodeManager.nodes) {
+            try { node.definition.onThemeChange?.(node); node.updateDisplay(); } catch (e) { console.error(e); }
+        }
+        uiBuilder.redrawAllCurveEditors();
+        connectionManager.updateAllConnectionPaths();
+    });
     transportBar.initTransportBar(workspaceContainer);
     animationEngine.startAnimationLoop();
     window.appModules.ready = true;

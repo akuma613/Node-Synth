@@ -27,41 +27,46 @@ export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 3.0;
 
 
-// Attempt to get colors from CSS variables, with fallbacks
-let rootStyle = null;
-if (typeof window !== 'undefined' && typeof getComputedStyle === 'function') {
-   try {
-       rootStyle = getComputedStyle(document.documentElement);
-   } catch(e) {
-       console.warn("Could not get computed style, using fallback colors.");
-   }
-}
-
-
-const getColor = (varName, fallback) => rootStyle ? rootStyle.getPropertyValue(varName).trim() || fallback : fallback;
-const getInt = (varName, fallback) => rootStyle ? parseInt(rootStyle.getPropertyValue(varName)) || fallback : fallback;
-
-
-
-
-export const MONOKAI = {
-   BG: getColor('--monokai-bg', '#272822'),
-   FG: getColor('--monokai-fg', '#F8F8F2'),
-   COMMENT: getColor('--monokai-comment', '#75715E'),
-   GREEN: getColor('--monokai-green', '#A6E22E'),
-   PINK: getColor('--monokai-pink', '#F92672'),
-   BLUE: getColor('--monokai-blue', '#66D9EF'),
-   ORANGE: getColor('--monokai-orange', '#FD971F'),
-   YELLOW: getColor('--monokai-yellow', '#E6DB74'),
-   PURPLE: getColor('--monokai-purple', '#AE81FF'),
-   // Shades used by visualizers / keyboard / curve editor (previously undefined)
-   BG_DARKER: getColor('--monokai-bg-darker', '#1E1F1C'),
-   BG_LIGHTER: getColor('--monokai-bg-lighter', '#3E3D32'),
-   BG_HIGHLIGHT: getColor('--monokai-bg-highlight', '#32332B'),
-   COMMENT_LIGHT: getColor('--monokai-comment-light', '#474842'),
-   BLUE_BRIGHT: getColor('--monokai-blue-bright', '#8BE9FD')
+// --- Theme colours for JS (canvas drawing and the few inline styles) ---
+// Values come from the active theme's CSS custom properties (see style.css / theme.js).
+// MONOKAI is kept as the name for compatibility; its keys map onto role-based tokens and the
+// object is updated IN PLACE by refreshThemeColors(), so code that reads MONOKAI.X at draw time
+// always gets the current theme.
+const THEME_TOKENS = {
+   BG: ['--bg-deep', '#1e1f1a'],          // canvas/graph backgrounds; also text on coloured badges
+   FG: ['--text', '#f8f8f2'],
+   COMMENT: ['--text-dim', '#a59f85'],     // dim lines, ticks, secondary text
+   GREEN: ['--c-green', '#a6e22e'],
+   PINK: ['--c-red', '#f92672'],
+   BLUE: ['--c-blue', '#66d9ef'],
+   ORANGE: ['--c-orange', '#fd971f'],
+   YELLOW: ['--c-yellow', '#e6db74'],
+   PURPLE: ['--c-purple', '#ae81ff'],
+   BG_DARKER: ['--bg-deep', '#1e1f1a'],
+   BG_LIGHTER: ['--control', '#44453d'],
+   BG_HIGHLIGHT: ['--bg-deep', '#1e1f1a'],
+   COMMENT_LIGHT: ['--border', '#57584f'],
+   BLUE_BRIGHT: ['--c-blue', '#66d9ef'],
+   // Role names (preferred for new code)
+   TEXT: ['--text', '#f8f8f2'],
+   TEXT_DIM: ['--text-dim', '#a59f85'],
+   BORDER: ['--border', '#57584f'],
+   SURFACE: ['--surface', '#34352e'],
+   CONTROL: ['--control', '#44453d'],
+   ACCENT: ['--accent', '#fd971f'],
+   ON_ACCENT: ['--on-accent', '#1e1f1a'],
 };
 
+export const MONOKAI = {};
+
+export function refreshThemeColors() {
+   let style = null;
+   try { style = getComputedStyle(document.documentElement); } catch (_) { /* no DOM */ }
+   for (const [key, [cssVar, fallback]] of Object.entries(THEME_TOKENS)) {
+       MONOKAI[key] = (style && style.getPropertyValue(cssVar).trim()) || fallback;
+   }
+}
+refreshThemeColors();
 
 export const NOTE_FREQUENCIES = { // Semitones from C0
    'C': 0, 'C#': 1, 'DB': 1, 'D': 2, 'D#': 3, 'EB': 3, 'E': 4, 'F': 5,
@@ -71,10 +76,17 @@ export const A4_PITCH = 440;
 export const A4_MIDI_NOTE = 69;
 
 
-export const GRID_DOT_COLOR = getColor('--grid-dot-color', '#555');
-export const GRID_DOT_SIZE = getInt('--grid-dot-size', 1);
-export const BASE_GRID_SPACING = getInt('--grid-spacing', 20);
+export const GRID_DOT_COLOR = 'var(--grid-dot)'; // resolved by CSS, so it follows the theme
+export const GRID_DOT_SIZE = 1;
+export const BASE_GRID_SPACING = 20;
 
+
+/** 'General Logic' -> 'general' etc., used as data-category for colour-coding in CSS. */
+export function categorySlug(category) {
+   if (category === NODE_CATEGORIES.FLOAT) return 'float';
+   if (category === NODE_CATEGORIES.SIGNAL) return 'signal';
+   return 'general';
+}
 
 export const NODE_CATEGORIES = {
    GENERAL: "General Logic",

@@ -71,7 +71,8 @@ function _rebuildSequencerGrid(node) {
     container.style.gridTemplateColumns = `repeat(${node.state.steps}, 1fr)`;
     container.style.gap = '2px';
     container.style.marginTop = '10px';
-    container.style.backgroundColor = 'var(--monokai-bg-darker)';
+    container.style.backgroundColor = 'var(--bg-deep)';
+    container.style.border = '1px solid var(--border)';
     container.style.padding = '4px';
     container.style.borderRadius = '4px';
 
@@ -87,7 +88,7 @@ function _rebuildSequencerGrid(node) {
             cell.style.borderRadius = '2px';
             cell.style.cursor = 'pointer';
             cell.style.boxSizing = 'border-box';
-            cell.style.border = `1px solid ${MONOKAI.COMMENT}`;
+            cell.style.border = '1px solid var(--border)';
 
             cell.addEventListener('mousedown', () => {
                 notifyUserEdit('sequencer-cell');
@@ -122,10 +123,10 @@ function _applySequencerStep(node, step, extraState = {}, forceEvaluate = false)
 }
 
 // For Plotter Node
-const PLOTTER_COLORS = [
-    MONOKAI.GREEN, MONOKAI.PINK, MONOKAI.BLUE, MONOKAI.ORANGE, MONOKAI.YELLOW, MONOKAI.PURPLE,
-    MONOKAI.FG, // Fallback
-];
+// Trace colours are looked up at draw time so they follow the active theme.
+const PLOTTER_COLOR_KEYS = ['GREEN', 'PINK', 'BLUE', 'ORANGE', 'YELLOW', 'PURPLE', 'FG'];
+const plotterColor = (i) => MONOKAI[PLOTTER_COLOR_KEYS[i % PLOTTER_COLOR_KEYS.length]];
+const PLOTTER_COLORS = PLOTTER_COLOR_KEYS.map(k => MONOKAI[k]); // initial values stored in state (legacy)
 
 // --- Keyboard Node Specific Constants ---
 const KEYBOARD_MAPPING = {
@@ -862,6 +863,7 @@ export const nodeDefinitions = {
             node.updateState({ phase, outputValue: newValue }, { evaluate: changed });
             return changed;
         },
+        onThemeChange: (node) => drawLfoWaveIcon(node.internalElements.waveIconCanvas, node.state.lfoWave),
         onTransportReset: (node) => {
             node.updateState({ outputValue: lfoWaveValue(node.state.lfoWave, wrap01(node.state.offset)) }, { evaluate: false });
         },
@@ -1108,7 +1110,7 @@ export const nodeDefinitions = {
             infoLabel.style.textAlign = "center";
             infoLabel.style.width = "100%";
             infoLabel.style.padding = "10px 0";
-            infoLabel.style.color = "var(--monokai-comment)";
+            infoLabel.style.color = "var(--text-dim)";
             contentEl.appendChild(infoLabel);
         },
         onCreate: (node) => { /* ... same as before ... */
@@ -1257,8 +1259,8 @@ export const nodeDefinitions = {
         // node.internalElements.graphCanvas.className = 'plotter-graph-canvas'; // Add specific class if needed
         node.internalElements.graphCanvas.style.width = '100%'; // Takes full width of node content
         node.internalElements.graphCanvas.style.height = '150px'; // Adjust as needed
-        node.internalElements.graphCanvas.style.backgroundColor = 'var(--monokai-bg)';
-        node.internalElements.graphCanvas.style.border = '1px solid var(--monokai-comment)';
+        node.internalElements.graphCanvas.style.backgroundColor = 'var(--bg-deep)';
+        node.internalElements.graphCanvas.style.border = '1px solid var(--border)';
         contentEl.appendChild(node.internalElements.graphCanvas);
 
         // 2. Legend Canvas
@@ -1348,7 +1350,7 @@ export const nodeDefinitions = {
         let cX = 5; const lIH = dH - 4; const rS = lIH * 0.6; const sp = 5;
         node.state.dataChannels.forEach((ch, idx) => {
             if (idx < node.state.numInputs) {
-                legendCtx.fillStyle = ch.color; legendCtx.fillRect(cX, (dH - rS) / 2, rS, rS); cX += rS + sp;
+                legendCtx.fillStyle = plotterColor(idx); legendCtx.fillRect(cX, (dH - rS) / 2, rS, rS); cX += rS + sp;
                 legendCtx.fillStyle = MONOKAI.FG; const lt = `${ch.label}: ${typeof ch.lastValue==='number'?ch.lastValue.toFixed(2):"N/A"}`;
                 const tm = legendCtx.measureText(lt); if(cX+tm.width < dW){legendCtx.fillText(lt,cX,dH/2);cX+=tm.width+sp*2;}else return;
             }
@@ -1425,7 +1427,7 @@ export const nodeDefinitions = {
 
         state.dataChannels.forEach((ch, idx) => {
             if (idx < state.numInputs && ch.history.length > 1) {
-                graphCtx.strokeStyle = ch.color;
+                graphCtx.strokeStyle = plotterColor(idx);
                 graphCtx.lineWidth = 1.5;
                 graphCtx.beginPath();
                 let firstPoint = true; // CORRECTED: 'let firstPoint = true;'
@@ -2584,8 +2586,8 @@ export const nodeDefinitions = {
         node.internalElements.graphCanvas = document.createElement('canvas');
         node.internalElements.graphCanvas.style.width = '100%';
         node.internalElements.graphCanvas.style.height = '100px'; // Adjusted height slightly
-        node.internalElements.graphCanvas.style.backgroundColor = MONOKAI.BG_HIGHLIGHT;
-        node.internalElements.graphCanvas.style.border = `1px solid ${MONOKAI.COMMENT}`;
+        node.internalElements.graphCanvas.style.backgroundColor = 'var(--bg-deep)';
+        node.internalElements.graphCanvas.style.border = '1px solid var(--border)';
         node.internalElements.graphCanvas.style.borderRadius = '3px';
         node.internalElements.graphCanvas.style.marginTop = '5px';
         contentEl.appendChild(node.internalElements.graphCanvas);
@@ -3004,7 +3006,7 @@ export const nodeDefinitions = {
             node.internalElements.visualKeyboard.className = 'visual-keyboard-container';
             Object.assign(node.internalElements.visualKeyboard.style, {
                 display: 'flex', flexWrap: 'nowrap', marginTop: '10px', padding: '5px',
-                backgroundColor: MONOKAI.BG_HIGHLIGHT, borderRadius: '3px', height: '40px', overflowX: 'auto'
+                backgroundColor: 'var(--bg-deep)', borderRadius: '3px', height: '40px', overflowX: 'auto'
             });
 
             node.internalElements.keyElements = {};
@@ -3019,10 +3021,10 @@ export const nodeDefinitions = {
                 const isBlackKey = [1, 3, 6, 8, 10, 13, 15].includes(semitoneOffset);
                 Object.assign(keyDiv.style, {
                     minWidth: '20px', flex: '1 0 auto', height: '100%',
-                    border: `1px solid ${MONOKAI.COMMENT}`, borderRadius: '2px', marginRight: '2px',
+                    border: '1px solid var(--border)', borderRadius: '3px', marginRight: '2px',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: '10px', color: MONOKAI.FG,
-                    backgroundColor: isBlackKey ? MONOKAI.BG_DARKER : MONOKAI.BG_LIGHTER,
+                    fontSize: '10px', color: isBlackKey ? 'var(--key-label-black)' : 'var(--key-label-white)',
+                    backgroundColor: isBlackKey ? 'var(--key-black)' : 'var(--key-white)',
                     userSelect: 'none'
                 });
                 node.internalElements.visualKeyboard.appendChild(keyDiv);
@@ -3175,9 +3177,9 @@ export const nodeDefinitions = {
                         }
                         const semitoneOffset = KEYBOARD_MAPPING[keyChar];
                         const isBlackKey = [1, 3, 6, 8, 10, 13, 15].includes(semitoneOffset);
-                        const baseColor = isBlackKey ? MONOKAI.BG_DARKER : MONOKAI.BG_LIGHTER;
-                        keyDiv.style.backgroundColor = isPressed ? MONOKAI.ORANGE : baseColor;
-                        keyDiv.style.borderColor = isPressed ? MONOKAI.PINK : MONOKAI.COMMENT;
+                        const baseColor = isBlackKey ? 'var(--key-black)' : 'var(--key-white)';
+                        keyDiv.style.backgroundColor = isPressed ? 'var(--accent)' : baseColor;
+                        keyDiv.style.borderColor = isPressed ? 'var(--accent)' : 'var(--border)';
                     }
                 });
             }
@@ -3555,11 +3557,7 @@ export const nodeDefinitions = {
                 height: '80px',
                 numDiscreteMarkers: node.state._numProcessedHarmonics,
                 tension: node.state.curveTension, // Pass tension from state
-                colors: { /* ... MONOKAI ... */
-                    background: MONOKAI.BG_DARKER, border: MONOKAI.COMMENT, line: MONOKAI.PURPLE,
-                    point: MONOKAI.BLUE, selectedPoint: MONOKAI.ORANGE, markerLine: MONOKAI.COMMENT_LIGHT,
-                    pointBorder: MONOKAI.FG
-                },
+                // colours come from the active theme (resolved at draw time by the editor)
                 onPointsChange: (newPoints, isFinalChange) => {
                     // Only trigger full state update (and thus audio param update) on final change
                     // or if a certain number of intermediate changes have occurred.
@@ -4114,8 +4112,8 @@ export const nodeDefinitions = {
                     const isCurrentStep = (c === node.state.currentStep && node.state.isPlaying === 1);
 
                     // Off cells are dark so the active steps stand out; the playhead column is lifted slightly.
-                    cell.style.backgroundColor = isActive ? MONOKAI.GREEN : (isCurrentStep ? MONOKAI.COMMENT : MONOKAI.BG_LIGHTER);
-                    cell.style.border = isCurrentStep ? `2px solid ${MONOKAI.FG}` : `1px solid ${MONOKAI.COMMENT}`;
+                    cell.style.backgroundColor = isActive ? 'var(--state-true)' : (isCurrentStep ? 'var(--control-hover)' : 'var(--control)');
+                    cell.style.border = isCurrentStep ? '2px solid var(--text)' : '1px solid var(--border)';
                 }
             }
         },

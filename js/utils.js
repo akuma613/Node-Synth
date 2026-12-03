@@ -51,7 +51,7 @@ export function createLabelElement(text) {
     const label = document.createElement('div');
     label.textContent = text;
     label.style.fontSize = '0.8em'; // Example styling, can be expanded
-    label.style.color = 'var(--monokai-fg)';
+    label.style.color = 'var(--text)';
     label.style.marginTop = '3px';
     // label.style.pointerEvents = 'none'; // if it's just a label
     // label.style.userSelect = 'none';
