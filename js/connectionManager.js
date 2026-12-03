@@ -114,14 +114,13 @@ export function finaliseConnection(targetElement) {
                 }
 
                 if (outputH_obj && inputH_obj && outputH_obj.nodeId !== inputH_obj.nodeId) {
-                    const existingConnectionToInput = connections.find(c => c.toHandle === inputH_obj.id);
-                    if (!inputH_obj.acceptsMultiple && existingConnectionToInput) {
-                        console.warn(`Input ${inputH_obj.id} on node ${inputH_obj.nodeId} (${toNode_inst.type}) already connected and does not accept multiple connections.`);
-                        triggerEvaluation(); return;
-                    }
                     if (connections.find(c => c.fromHandle === outputH_obj.id && c.toHandle === inputH_obj.id)) {
-                        console.warn(`Connection from ${outputH_obj.id} to ${inputH_obj.id} already exists.`);
-                        triggerEvaluation(); return;
+                        triggerEvaluation(); return; // exactly this wire already exists: nothing to do
+                    }
+                    // Dropping onto an input that already has a wire replaces it (unless the input
+                    // accepts several wires, e.g. Signal Adder). Outputs can always feed many inputs.
+                    if (!inputH_obj.acceptsMultiple) {
+                        connections.filter(c => c.toHandle === inputH_obj.id).forEach(c => removeConnectionById(c.id));
                     }
                     createConnection(outputH_obj, inputH_obj);
                 } else if (outputH_obj && inputH_obj && outputH_obj.nodeId === inputH_obj.nodeId) {

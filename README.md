@@ -87,7 +87,8 @@ Use `getSimTime()` from `transport.js` for "now" outside `onAnimate`. Integrate 
 
 ## Wires
 Hover a wire to highlight it, click to select it (orange), then press Delete/Backspace to remove it.
-Escape or clicking elsewhere deselects. Dragging from an input onto a new output still replaces its wire.
+Escape or clicking elsewhere deselects. Dropping a wire onto an input that is already connected replaces the old
+wire (inputs that accept several wires, like Signal Adder, add instead); outputs can always feed many inputs.
 
 ## Tests
 `tests/` has headless-Chrome checks (Python + Playwright):
