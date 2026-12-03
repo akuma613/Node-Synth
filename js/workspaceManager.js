@@ -1,0 +1,242 @@
+import { MIN_SCALE, MAX_SCALE, ZOOM_SENSITIVITY, DRAG_THRESHOLD, GRID_DOT_COLOR, GRID_DOT_SIZE, BASE_GRID_SPACING } from './config.js';
+import { workspaceContainer, workspace, connectionsSvg } from './main.js';
+import { addNodeToWorkspace, updateMovedNode, getAllNodes } from './nodeManager.js';
+import { updateAllConnectionPaths, updatePendingConnectionPath, finaliseConnection, cancelPendingConnection } from './connectionManager.js';
+import { clearSelection, selectedNodeIds, getPrimarySelectedNode } from './selectionManager.js'; // Assuming selectedNodeIds is imported if needed
+import { hideTooltip } from './tooltipManager.js';
+import { triggerEvaluation } from './evaluationEngine.js'; // << ADDED IMPORT
+
+let scale = 1.0;
+let translateX = 0;
+let translateY = 0;
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+let initialTranslate = { x: 0, y: 0 };
+
+let potentiallyDraggingNodeInstance = null;
+let activeDragData = null;
+let dragStartCoords = { mouseScreenX: 0, mouseScreenY: 0 };
+
+export let lastMousePositionInWorkspace = { x: 0, y: 0 };
+
+export function initWorkspaceInteractions() {
+    if (!workspaceContainer || !workspace || !connectionsSvg) {
+        console.error("Workspace DOM elements not found for initWorkspaceInteractions!");
+        return;
+    }
+    workspaceContainer.addEventListener('dragover', handleDragOver);
+    workspaceContainer.addEventListener('drop', handleDrop);
+    workspaceContainer.addEventListener('mousedown', handleWorkspaceMouseDown);
+    workspaceContainer.addEventListener('wheel', handleWheelZoom, { passive: false });
+
+    document.addEventListener('mousemove', handleDocumentMouseMove);
+    document.addEventListener('mouseup', handleDocumentMouseUp);
+
+    resetWorkspaceView();
+}
+
+function handleDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+}
+
+function handleDrop(e) {
+    e.preventDefault();
+    const type = e.dataTransfer.getData('text/plain');
+    if (!type) return;
+
+    // Make sure audio context is ready or resumed by this gesture
+    const audioModule = window.appModules && window.appModules.audioManager;
+    if (audioModule) {
+        audioModule.initAudioContext(); // Ensure it's initialized
+        audioModule.resumeAudioContextOnGesture(); // Attempt to resume if suspended
+    }
+
+
+    const rect = workspaceContainer.getBoundingClientRect();
+    const mouseXInContainer = e.clientX - rect.left;
+    const mouseYInContainer = e.clientY - rect.top;
+    const dropX = (mouseXInContainer - translateX) / scale;
+    const dropY = (mouseYInContainer - translateY) / scale;
+
+    let approxNodeWidth = 150;
+    let approxNodeHeight = 100;
+    // Potentially get size from nodeDefinition if available
+    const nodeDef = window.appModules?.nodeDefinitions?.getNodeDefinition(type);
+    if(nodeDef?.defaultSize) {
+        approxNodeWidth = nodeDef.defaultSize.width || 150;
+        approxNodeHeight = nodeDef.defaultSize.height || 100;
+    }
+
+
+    const newNode = addNodeToWorkspace(type, dropX - (approxNodeWidth / 2), dropY - (approxNodeHeight / 2));
+    if (newNode) {
+        const selectionModule = window.appModules.selectionManager;
+        if (selectionModule) selectionModule.updateSelectionOnNodeClick(newNode.id, false);
+        triggerEvaluation(); // << ADDED CALL
+    }
+}
+
+function handleWorkspaceMouseDown(e) {
+    if (e.target === workspaceContainer || e.target === connectionsSvg || e.target === workspace || e.target.classList.contains('sequencer-grid-container')) {
+        if (e.target.classList.contains('sequencer-cell') || e.target.classList.contains('filter-graph-canvas') || e.target.closest('.node')) return;
+
+        if (!e.shiftKey) {
+            clearSelection();
+        }
+        isPanning = true;
+        workspaceContainer.classList.add('panning');
+        document.body.classList.add('no-select');
+        panStart = { x: e.clientX, y: e.clientY };
+        initialTranslate = { x: translateX, y: translateY };
+        e.preventDefault();
+    }
+}
+
+function handleDocumentMouseMove(e) {
+    const rect = workspaceContainer.getBoundingClientRect();
+    if (!rect) return; // Guard against rect not being available yet
+
+    lastMousePositionInWorkspace = {
+        x: (e.clientX - rect.left - translateX) / scale,
+        y: (e.clientY - rect.top - translateY) / scale
+    };
+
+    updatePendingConnectionPath(e.clientX, e.clientY);
+
+    if (potentiallyDraggingNodeInstance && !activeDragData) {
+        const dxScreen = e.clientX - dragStartCoords.mouseScreenX;
+        const dyScreen = e.clientY - dragStartCoords.mouseScreenY;
+        if (Math.sqrt(dxScreen * dxScreen + dyScreen * dyScreen) > DRAG_THRESHOLD) {
+            activeDragData = {
+                primaryNodeId: potentiallyDraggingNodeInstance.id,
+                dragOffsets: new Map(),
+                initialPrimaryNodeX: potentiallyDraggingNodeInstance.x,
+                initialPrimaryNodeY: potentiallyDraggingNodeInstance.y
+            };
+            const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || []; // Use accessor
+            currentSelectedNodeIds.forEach(id => {
+                const node = getAllNodes().find(n => n.id === id);
+                if (node) {
+                    node.element.style.zIndex = 20;
+                    activeDragData.dragOffsets.set(id, {
+                        dx: node.x - activeDragData.initialPrimaryNodeX,
+                        dy: node.y - activeDragData.initialPrimaryNodeY
+                    });
+                }
+            });
+            document.body.classList.add('no-select');
+        }
+    }
+
+    if (activeDragData) {
+        const dxScreen = e.clientX - dragStartCoords.mouseScreenX;
+        const dyScreen = e.clientY - dragStartCoords.mouseScreenY;
+        const primaryDxWorkspace = dxScreen / scale;
+        const primaryDyWorkspace = dyScreen / scale;
+
+        const primaryNodeNewX = activeDragData.initialPrimaryNodeX + primaryDxWorkspace;
+        const primaryNodeNewY = activeDragData.initialPrimaryNodeY + primaryDyWorkspace;
+        
+        const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || [];
+        currentSelectedNodeIds.forEach(id => {
+            const nodeInstance = getAllNodes().find(n => n.id === id);
+            const offset = activeDragData.dragOffsets.get(id);
+            if (nodeInstance && offset) {
+                let newX = primaryNodeNewX + offset.dx;
+                let newY = primaryNodeNewY + offset.dy;
+
+                const nodeWidth = nodeInstance.element.offsetWidth;
+                const nodeHeight = nodeInstance.element.offsetHeight;
+                newX = Math.max(0, Math.min(newX, workspace.offsetWidth - nodeWidth));
+                newY = Math.max(0, Math.min(newY, workspace.offsetHeight - nodeHeight));
+
+                updateMovedNode(id, newX, newY);
+            }
+        });
+    } else if (isPanning) {
+        const dx = e.clientX - panStart.x;
+        const dy = e.clientY - panStart.y;
+        translateX = initialTranslate.x + dx;
+        translateY = initialTranslate.y + dy;
+        applyTransformAndGrid();
+        updateAllConnectionPaths();
+    }
+}
+
+function handleDocumentMouseUp(e) {
+    finaliseConnection(e.target);
+
+    if (activeDragData) {
+        const currentSelectedNodeIds = window.appModules.selectionManager.selectedNodeIds || [];
+        currentSelectedNodeIds.forEach(id => {
+            const node = getAllNodes().find(n => n.id === id);
+            if (node) node.element.style.zIndex = '';
+        });
+        activeDragData = null;
+        document.body.classList.remove('no-select');
+    }
+    potentiallyDraggingNodeInstance = null;
+
+    if (isPanning) {
+        isPanning = false;
+        workspaceContainer.classList.remove('panning');
+        document.body.classList.remove('no-select');
+    }
+}
+
+export function setPotentiallyDraggingNode(nodeInstance, event) {
+    potentiallyDraggingNodeInstance = nodeInstance;
+    dragStartCoords = { mouseScreenX: event.clientX, mouseScreenY: event.clientY };
+}
+
+function handleWheelZoom(e) {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -1 : 1;
+    const factor = 1 + delta * ZOOM_SENSITIVITY;
+    const rect = workspaceContainer.getBoundingClientRect();
+    zoomAtPoint(e.clientX - rect.left, e.clientY - rect.top, factor);
+}
+
+export function zoomAtPoint(mouseX_container, mouseY_container, factor) {
+    const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * factor));
+    if (newScale === scale) return;
+
+    const worldX = (mouseX_container - translateX) / scale;
+    const worldY = (mouseY_container - translateY) / scale;
+    scale = newScale;
+    translateX = mouseX_container - worldX * scale;
+    translateY = mouseY_container - worldY * scale;
+
+    applyTransformAndGrid();
+    updateAllConnectionPaths();
+}
+
+export function applyTransformAndGrid() {
+    if (!workspace || !workspaceContainer) return; // Guard
+    workspace.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+    
+    const currentGridSpacing = BASE_GRID_SPACING * scale;
+    const currentDotSize = Math.max(1, GRID_DOT_SIZE * (scale > 0.5 ? 1 : scale * 2));
+
+    workspaceContainer.style.backgroundImage = `radial-gradient(${GRID_DOT_COLOR} ${currentDotSize}px, transparent ${currentDotSize}px)`;
+    workspaceContainer.style.backgroundSize = `${currentGridSpacing}px ${currentGridSpacing}px`;
+    workspaceContainer.style.backgroundPosition = `${translateX % currentGridSpacing}px ${translateY % currentGridSpacing}px`;
+}
+
+export function resetWorkspaceView() {
+    scale = 1.0;
+    if (workspaceContainer && workspace) { // Check if elements exist
+        translateX = (workspaceContainer.clientWidth - workspace.offsetWidth * scale) / 2 + 50;
+        translateY = (workspaceContainer.clientHeight - workspace.offsetHeight * scale) / 2 + 50;
+    } else {
+        translateX = 50; // Fallback
+        translateY = 50;
+    }
+    applyTransformAndGrid();
+    updateAllConnectionPaths();
+}
+
+export function getScale() { return scale; }
+export function getTranslateX() { return translateX; }
+export function getTranslateY() { return translateY; }

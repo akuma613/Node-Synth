@@ -1,0 +1,64 @@
+// js/nodeManager.js
+import { createNodeInstance, resetNodeIdCounter as resetFactoryNodeIdCounter } from './nodeFactory.js';
+import { workspace } from './main.js';
+import { removeConnectionsForNode, updateConnectionsForNodeMovement } from './connectionManager.js'; // This import should now be valid
+
+
+export let nodes = [];
+
+
+export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
+   const newNodeInstance = createNodeInstance(type, x, y, sourceNodeData);
+   if (newNodeInstance) {
+       nodes.push(newNodeInstance);
+       if (workspace) {
+           workspace.appendChild(newNodeInstance.element);
+       } else {
+           console.error("Workspace element not found in nodeManager.addNodeToWorkspace");
+       }
+       return newNodeInstance;
+   }
+   return null;
+}
+
+
+export function removeNode(nodeId) {
+   const nodeIndex = nodes.findIndex(n => n.id === nodeId);
+   if (nodeIndex > -1) {
+       const nodeToRemove = nodes[nodeIndex];
+       nodeToRemove.destroy();
+       removeConnectionsForNode(nodeId); // THIS IS THE CALL
+       nodes.splice(nodeIndex, 1);
+   }
+}
+
+
+export function getNodeById(nodeId) {
+   return nodes.find(n => n.id === nodeId);
+}
+
+
+export function getAllNodes() {
+   return nodes;
+}
+
+
+export function clearAllNodes() {
+   [...nodes].forEach(node => node.destroy());
+   nodes = [];
+   if(workspace) workspace.innerHTML = '';
+   resetFactoryNodeIdCounter();
+}
+
+
+export function updateMovedNode(nodeId, newX, newY) {
+   const node = getNodeById(nodeId);
+   if (node) {
+       node.x = newX;
+       node.y = newY;
+       node.element.style.left = `${newX}px`;
+       node.element.style.top = `${newY}px`;
+       updateConnectionsForNodeMovement(nodeId);
+   }
+}
+
