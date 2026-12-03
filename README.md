@@ -49,8 +49,11 @@ The timeline docked at the bottom of the workspace controls one simulation clock
 - **Play / Pause** (Space). Time-based nodes only advance while playing; audio only runs while playing.
 - **Scale**: the ruler spans 0 → the furthest time simulated so far (at least 5 s). It stretches as a run goes
   further and is kept when you rewind. Only **Reset** shrinks it.
-- **Cache**: every live frame is recorded (purple bar). Click or drag anywhere on the timeline to scrub;
-  ←/→ step one frame, Home/End (or Shift+←/→) jump to start/end.
+- **Cache**: every live frame is recorded (purple bar). ←/→ step one frame, Home/End (or Shift+←/→) jump to start/end.
+- **Navigating the timeline**: click in the track to jump; drag on the ruler or the playhead to scrub.
+  Pinch (trackpad or touch), Ctrl+wheel or the mouse wheel zooms around the pointer; drag in the track,
+  middle-mouse drag, horizontal swipe or Shift+wheel pans. Double-click or **Fit** shows the whole run again.
+  While zoomed in, the view follows the playhead during playback; a yellow strip shows where you are.
 - **Replay**: pressing Play at an earlier point replays the recorded run (status REPLAY, blue playhead), then
   continues simulating live (status LIVE, green playhead) once it passes the end of the cache.
 - **Edits invalidate the future**: changing a control, wiring, or adding/removing nodes while behind the end of
@@ -82,4 +85,5 @@ Escape or clicking elsewhere deselects. Dragging from an input onto a new output
 `python3 tests/smoke.py .` (create/wire/copy/delete every node), `tests/fuzz.py .` (operate every control,
 verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`,
 `tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset),
-`tests/timeline_test.py .` (scale growth/preservation, replay exactness, edit invalidation, scrubbing, keys).
+`tests/timeline_test.py .` (scale growth/preservation, replay exactness, edit invalidation, scrubbing, keys),
+`tests/zoom_test.py .` (pinch/wheel zoom, drag/swipe/middle-mouse pan, touch pinch, follow, fit).

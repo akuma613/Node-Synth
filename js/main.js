@@ -14,7 +14,7 @@ import * as config from './config.js';
 import * as utils from './utils.js';
 import { Node } from './Node.js';
 import * as transport from './transport.js';
-import { initTransportBar } from './transportBar.js';
+import * as transportBar from './transportBar.js';
 import { NODE_CATEGORIES } from './config.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
@@ -29,7 +29,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, nodeManager, connectionManager, workspaceManager, selectionManager,
-    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport,
+    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     workspaceManager.initWorkspaceInteractions();
     selectionManager.initSelectionHotkeys();
     populatePalette();
-    initTransportBar(workspaceContainer);
+    transportBar.initTransportBar(workspaceContainer);
     animationEngine.startAnimationLoop();
     window.appModules.ready = true;
     console.log("Application initialized successfully.");

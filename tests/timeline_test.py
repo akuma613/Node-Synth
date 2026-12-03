@@ -45,8 +45,8 @@ with sync_playwright() as p:
     check('mouse click on timeline scrubs there', abs(i3['simTime'] - target) < 0.05, f"{i3['simTime']:.3f}")
     check('rewind keeps the scale and the cache', i3['viewEnd'] == i2['viewEnd'] and i3['cacheEnd'] == i2['cacheEnd'], json.dumps(i3))
     # drag scrub
-    pg.mouse.move(x, box['y'] + 30); pg.mouse.down(); pg.mouse.move(x + 200, box['y'] + 30, steps=6); pg.mouse.up()
-    check('dragging on the timeline scrubs', I()['simTime'] > i3['simTime'] + 0.3, f"{I()['simTime']:.3f}")
+    pg.mouse.move(x, box['y'] + 8); pg.mouse.down(); pg.mouse.move(x + 200, box['y'] + 8, steps=6); pg.mouse.up()
+    check('dragging on the ruler scrubs', I()['simTime'] > i3['simTime'] + 0.3, f"{I()['simTime']:.3f}")
     pg.mouse.click(x, box['y'] + box['h'] / 2)
 
     # 3. play from rewound point = replay of identical values, playhead moving forward

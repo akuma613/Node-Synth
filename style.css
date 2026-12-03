@@ -603,10 +603,12 @@ body.pill-dragging {
 #transport-bar button:hover { border-color: var(--monokai-blue); }
 #transport-bar .tb-play { min-width: 44px; color: var(--monokai-green); font-size: 14px; letter-spacing: 0; }
 #transport-bar .tb-play.playing { background: var(--monokai-green); color: var(--monokai-bg); }
+#transport-bar .tb-fit { letter-spacing: 0; font-size: 11px; color: var(--monokai-comment); }
+#transport-bar .tb-fit.active { color: var(--monokai-yellow); border-color: var(--monokai-yellow); }
 #transport-bar .tb-status { width: 64px; text-align: center; font-weight: bold; letter-spacing: 0.05em; font-size: 0.85em; color: var(--monokai-comment); }
 #transport-bar .tb-status[data-mode="live"] { color: var(--monokai-green); }
 #transport-bar .tb-status[data-mode="replay"] { color: var(--monokai-blue); }
 #transport-bar .tb-status[data-mode="paused"] { color: var(--monokai-orange); }
 #transport-bar .tb-time { color: var(--monokai-yellow); font-variant-numeric: tabular-nums; font-size: 1.1em; }
 #transport-bar .tb-info { margin-left: auto; color: var(--monokai-comment); font-size: 0.85em; }
-#transport-bar .tb-timeline { display: block; width: 100%; height: 44px; cursor: col-resize; touch-action: none; }
+#transport-bar .tb-timeline { display: block; width: 100%; height: 48px; cursor: grab; touch-action: none; }
