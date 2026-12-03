@@ -4379,8 +4379,9 @@ export const nodeDefinitions = {
                     const isActive = node.state.gridData[r]?.[c] || false;
                     const isCurrentStep = (c === node.state.currentStep && node.state.isPlaying === 1);
 
-                    cell.style.backgroundColor = isActive ? (typeof MONOKAI !== 'undefined' ? MONOKAI.GREEN : '#A6E22E') : (typeof MONOKAI !== 'undefined' ? MONOKAI.PINK : '#F92672');
-                    cell.style.border = isCurrentStep ? `2px solid ${typeof MONOKAI !== 'undefined' ? MONOKAI.FG : '#F8F8F2'}` : `1px solid ${typeof MONOKAI !== 'undefined' ? MONOKAI.COMMENT : '#75715E'}`;
+                    // Off cells are dark so the active steps stand out; the playhead column is lifted slightly.
+                    cell.style.backgroundColor = isActive ? MONOKAI.GREEN : (isCurrentStep ? MONOKAI.COMMENT : MONOKAI.BG_LIGHTER);
+                    cell.style.border = isCurrentStep ? `2px solid ${MONOKAI.FG}` : `1px solid ${MONOKAI.COMMENT}`;
                 }
             }
         },

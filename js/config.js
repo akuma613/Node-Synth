@@ -53,7 +53,13 @@ export const MONOKAI = {
    BLUE: getColor('--monokai-blue', '#66D9EF'),
    ORANGE: getColor('--monokai-orange', '#FD971F'),
    YELLOW: getColor('--monokai-yellow', '#E6DB74'),
-   PURPLE: getColor('--monokai-purple', '#AE81FF')
+   PURPLE: getColor('--monokai-purple', '#AE81FF'),
+   // Shades used by visualizers / keyboard / curve editor (previously undefined)
+   BG_DARKER: getColor('--monokai-bg-darker', '#1E1F1C'),
+   BG_LIGHTER: getColor('--monokai-bg-lighter', '#3E3D32'),
+   BG_HIGHLIGHT: getColor('--monokai-bg-highlight', '#32332B'),
+   COMMENT_LIGHT: getColor('--monokai-comment-light', '#474842'),
+   BLUE_BRIGHT: getColor('--monokai-blue-bright', '#8BE9FD')
 };
 
 
