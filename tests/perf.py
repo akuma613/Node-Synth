@@ -13,7 +13,7 @@ with sync_playwright() as p:
       const M = window.appModules; const add = M.nodeManager.addNodeToWorkspace; const C = M.connectionManager;
       const link = (a, ai, b, bi) => { C.startConnectionDrawing(a.outputs[ai]); C.finaliseConnection(b.inputs[bi].element); };
       const types = Object.keys(M.nodeDefinitions.nodeDefinitions);
-      types.forEach((t, i) => add(t, 2000 + (i%6)*400, 2000 + Math.floor(i/6)*600));
+      window.appModules.transport.play(); types.forEach((t, i) => add(t, 2000 + (i%6)*400, 2000 + Math.floor(i/6)*600));
       // chain of 20 math ops fed by an lfo
       let prev = add('lfo', 1500, 1500);
       for (let i = 0; i < 20; i++) { const m = add('math_op', 1500 + i*10, 1600); link(prev, 0, m, 0); link(prev, 0, m, 1); prev = m; }

@@ -32,7 +32,32 @@ Each node type is an entry in `nodeDefinitions` (`js/nodeDefinitions.js`). Conve
   `{ name: 'Signal', dataType: DATA_TYPE_SIGNAL, audioTarget: 'gainNode' }`. Signal *outputs* use `node.audioNode`.
   Nothing in `connectionManager.js` needs editing.
 
+## Simulation transport (play / pause / reset / timeline)
+The bar at the bottom of the workspace controls a single simulation clock (`js/transport.js`):
+
+- **Play / Pause** (or Space). Time-based nodes only advance while playing, and audio only runs while playing.
+- **Reset** returns to t = 0: time-varying values go back to their starting values (random nodes roll new
+  values) and the recorded timeline is cleared. Settings you changed are kept.
+- **Timeline**: every frame while playing is recorded. Drag the scrubber to rewind or scrub; pressing Play
+  from an earlier point discards the old future and simulates from there.
+- **Offset** (LFO: fraction of a cycle; Random Value: fraction of a beat; Beat Sequencer: steps) sets where a
+  node starts when Play begins from Reset, so nodes run in sync unless deliberately offset.
+
+Making a node time-based (fields on its definition):
+```js
+timeBased: true,                       // onAnimate(node, simTime, dt) runs only while playing, on the shared clock
+timeState: ['phase', 'outputValue'],   // values that change over time: recorded, restored on scrub, reset to defaultState on Reset
+onTransportReset(node) { ... },        // optional extra work on Reset (apply offset, roll new random values)
+```
+Use `getSimTime()` from `transport.js` for "now" outside `onAnimate`. Integrate with `dt`
+(e.g. `phase += rate * dt`) rather than reading wall-clock time, so runs are reproducible.
+
+## Wires
+Hover a wire to highlight it, click to select it (orange), then press Delete/Backspace to remove it.
+Escape or clicking elsewhere deselects. Dragging from an input onto a new output still replaces its wire.
+
 ## Tests
 `tests/` has headless-Chrome checks (Python + Playwright):
 `python3 tests/smoke.py .` (create/wire/copy/delete every node), `tests/fuzz.py .` (operate every control,
-verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`.
+verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`,
+`tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset).

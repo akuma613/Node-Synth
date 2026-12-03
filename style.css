@@ -117,7 +117,11 @@ body.no-select, body.no-select * {
     left: 0;
     transform-origin: 0 0;
     z-index: 5;
+    /* The 5000px layer itself is click-through so wires (SVG underneath) can be hovered and
+       clicked; nodes re-enable pointer events below. Empty-space clicks reach the container/SVG. */
+    pointer-events: none;
 }
+#workspace .node { pointer-events: auto; }
 
 #connections-svg {
     position: absolute;
@@ -131,9 +135,25 @@ body.no-select, body.no-select * {
 #connections-svg path {
     fill: none;
     stroke-width: 3;
-    cursor: pointer; 
-    pointer-events: auto; 
-    transition: stroke 0.1s ease-in-out;
+    pointer-events: none; /* the invisible .connection-hit twin receives the mouse */
+    transition: stroke 0.1s ease-in-out, stroke-width 0.1s ease-in-out;
+}
+#connections-svg path.connection-hit {
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+#connections-svg path.connection-hover {
+    stroke-width: 5;
+    filter: drop-shadow(0 0 3px rgba(248, 248, 242, 0.6));
+}
+#connections-svg path.connection-selected {
+    stroke: var(--monokai-orange) !important;
+    stroke-width: 5;
+    stroke-dasharray: 10, 4;
+    animation: flow-animation 0.6s linear infinite;
+    filter: drop-shadow(0 0 4px rgba(253, 151, 31, 0.8));
 }
 #connections-svg path.connection-boolean { stroke: var(--monokai-blue); }
 #connections-svg path.connection-float { stroke: var(--monokai-purple); }
@@ -552,4 +572,62 @@ body.pill-dragging {
     width: 100%; /* Make canvas take full width of its container */
     height: 100px; /* Or desired height */
     box-sizing: border-box;
+}
+/* --- Transport bar (play / pause / reset / timeline) --- */
+#transport-bar {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: min(820px, calc(100% - 40px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background-color: rgba(39, 40, 34, 0.92);
+    border: 1px solid var(--monokai-comment);
+    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    z-index: 50;
+    cursor: default;
+    font-size: 0.85em;
+}
+#transport-bar button {
+    width: 34px; height: 30px;
+    border: 1px solid var(--monokai-comment);
+    border-radius: 6px;
+    background: var(--monokai-comment-light);
+    color: var(--monokai-fg);
+    font-size: 15px;
+    cursor: pointer;
+    font-family: inherit;
+    flex-shrink: 0;
+}
+#transport-bar button:hover { border-color: var(--monokai-blue); }
+#transport-bar #transport-play { color: var(--monokai-green); }
+#transport-bar #transport-play.playing { background: var(--monokai-green); color: var(--monokai-bg); }
+#transport-status {
+    width: 64px; text-align: center; font-weight: bold; letter-spacing: 0.05em; font-size: 0.85em;
+    color: var(--monokai-comment);
+}
+#transport-status[data-mode="playing"] { color: var(--monokai-green); }
+#transport-status[data-mode="paused"] { color: var(--monokai-orange); }
+#transport-time, #transport-length { font-variant-numeric: tabular-nums; flex-shrink: 0; }
+#transport-time { color: var(--monokai-yellow); }
+#transport-length { color: var(--monokai-comment); }
+#transport-scrub {
+    flex-grow: 1;
+    -webkit-appearance: none; appearance: none;
+    height: 6px; border-radius: 3px; outline: none; cursor: pointer;
+    background: linear-gradient(to right, var(--monokai-purple) var(--progress, 0%), var(--monokai-comment-light) var(--progress, 0%));
+}
+#transport-scrub:disabled { cursor: default; opacity: 0.5; }
+#transport-scrub::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--monokai-fg); border: 2px solid var(--monokai-purple);
+}
+#transport-scrub::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--monokai-fg); border: 2px solid var(--monokai-purple);
 }

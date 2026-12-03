@@ -23,6 +23,7 @@ with sync_playwright() as p:
     page.wait_for_function('window.appModules && window.appModules.ready', timeout=15000)
     page.wait_for_timeout(300)
     types = page.evaluate("Object.keys(window.appModules.nodeDefinitions.nodeDefinitions)")
+    page.evaluate("window.appModules.transport.play()")  # time-based nodes animate during the control pass
     for t in types:
         logs.append(('phase', 'controls:' + t))
         page.evaluate("""async (t) => {
@@ -44,6 +45,9 @@ with sync_playwright() as p:
             for (const cell of el.querySelectorAll('.sequencer-cell')) { cell.dispatchEvent(new MouseEvent('mousedown', {bubbles: true})); break; }
             M.evaluationEngine.triggerEvaluation();
             await wait(150);
+            // transport round trip while this node exists
+            M.transport.pause(); M.transport.seek(Math.max(0, M.transport.getSimTime() - 0.1)); M.transport.play(); await wait(50);
+            M.transport.reset(); M.transport.play(); await wait(50);
             // serialize -> recreate round trip
             const data = n.serialize();
             const n2 = M.nodeManager.addNodeToWorkspace(t, 2400, 2400, data);
@@ -70,7 +74,7 @@ with sync_playwright() as p:
         const M = window.appModules; const C = M.connectionManager; const add = M.nodeManager.addNodeToWorkspace;
         const wait = ms => new Promise(r => setTimeout(r, ms));
         const link = (a, ai, b, bi) => { C.startConnectionDrawing(a.outputs[ai]); C.finaliseConnection(b.inputs[bi].element); };
-        await M.audioManager.getAudioContext().resume();
+        M.transport.play(); await M.audioManager.getAudioContext().resume();
         const osc = add('audio_oscillator', 2300, 2300), lpf = add('lowpass_filter', 2600, 2300), out = add('audio_out', 2900, 2300);
         link(osc, 0, lpf, 0); link(lpf, 0, out, 0);
         const fi = add('float_input', 2300, 2700), mo = add('math_op', 2600, 2700), disp = add('output', 2900, 2700);
@@ -90,6 +94,7 @@ with sync_playwright() as p:
         const wait = ms => new Promise(r => setTimeout(r, ms));
         const link = (a, ai, b, bi) => { C.startConnectionDrawing(a.outputs[ai]); C.finaliseConnection(b.inputs[bi].element); };
         const peak = (out) => { const td = new Uint8Array(out.analyserNode.fftSize); out.analyserNode.getByteTimeDomainData(td); let d = 0; for (const v of td) d = Math.max(d, Math.abs(v-128)); return d; };
+        M.transport.play(); await M.audioManager.getAudioContext().resume();
         const defs = M.nodeDefinitions.nodeDefinitions; const res = {};
         for (const t of Object.keys(defs)) {
             const n = add(t, 2000, 2000);

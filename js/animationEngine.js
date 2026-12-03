@@ -1,52 +1,56 @@
+// js/animationEngine.js — one requestAnimationFrame loop for the whole app.
+//
+// Each frame:
+//   1. the transport advances the simulation clock (only while playing),
+//   2. time-based nodes (definition.timeBased) animate on simulation time — only while playing,
+//      other nodes with onAnimate (visualizers: Audio Out scope, filter graph) animate every frame,
+//   3. any pending circuit evaluation runs,
+//   4. the transport records a timeline frame (only while playing).
 import { nodes } from './nodeManager.js';
-import { evaluateCircuitIfDirty } from './evaluationEngine.js'; // Evaluate if state changed by animation
-
+import { evaluateCircuitIfDirty } from './evaluationEngine.js';
+import * as transport from './transport.js';
 
 let animationFrameId = null;
-
+let lastRealTime = null;
 
 function animationLoop(timestamp) {
-   const timeSeconds = timestamp / 1000.0;
-   let needsEvaluationAfterAnimation = false;
+    const realTime = timestamp / 1000.0;
+    const realDt = lastRealTime === null ? 0 : realTime - lastRealTime;
+    lastRealTime = realTime;
 
+    const dt = transport.advance(realTime);
+    const playing = transport.isPlaying();
+    const simTime = transport.getSimTime();
 
-   nodes.forEach(node => {
-       if (node.definition.onAnimate) { // Check if the definition has an animate method
-           const stateChangedByAnimation = node.definition.onAnimate(node, timeSeconds); // Pass the node instance
-           if (stateChangedByAnimation) {
-               needsEvaluationAfterAnimation = true;
-           }
-       }
-   });
+    for (const node of nodes) {
+        const def = node.definition;
+        if (!def.onAnimate) continue;
+        try {
+            if (def.timeBased) {
+                if (playing) def.onAnimate(node, simTime, dt);
+            } else {
+                def.onAnimate(node, realTime, realDt);
+            }
+        } catch (e) {
+            console.error(`onAnimate failed for ${node.type} (${node.id})`, e);
+        }
+    }
 
+    evaluateCircuitIfDirty();
+    transport.recordFrame();
 
-   if (needsEvaluationAfterAnimation) {
-       // The node's onAnimate should have called node.updateState() or similar,
-       // which would then call triggerEvaluation().
-       // So, evaluateCircuitIfDirty will pick it up.
-   }
-  
-   // Ensure any pending evaluations (triggered by user actions or animations) are processed.
-   evaluateCircuitIfDirty();
-
-
-
-
-   animationFrameId = requestAnimationFrame(animationLoop);
+    animationFrameId = requestAnimationFrame(animationLoop);
 }
-
 
 export function startAnimationLoop() {
-   if (animationFrameId) {
-       cancelAnimationFrame(animationFrameId);
-   }
-   animationFrameId = requestAnimationFrame(animationLoop);
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    lastRealTime = null;
+    animationFrameId = requestAnimationFrame(animationLoop);
 }
 
-
 export function stopAnimationLoop() {
-   if (animationFrameId) {
-       cancelAnimationFrame(animationFrameId);
-       animationFrameId = null;
-   }
+    if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
 }

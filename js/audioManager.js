@@ -1,9 +1,18 @@
 // js/audioManager.js
-// Owns the single AudioContext. Browsers start it 'suspended' until a user gesture,
-// so we resume it on any pointer/key/drop interaction for as long as it is suspended
-// (it can also be suspended again later, e.g. by the OS on mobile).
+// Owns the single AudioContext. Audio runs only while the transport is playing
+// (transport.js calls setAudioShouldRun). Browsers also require a user gesture before
+// audio can start, so while audio *should* run we retry resume() on any gesture.
 
 let audioContext = null;
+let audioShouldRun = false;
+
+/** Called by the transport: true while playing, false when paused/stopped. */
+export function setAudioShouldRun(run) {
+    audioShouldRun = run;
+    if (!audioContext) return;
+    if (run) resumeAudioContextOnGesture();
+    else if (audioContext.state === 'running') audioContext.suspend().catch(() => {});
+}
 
 export function initAudioContext() {
     if (audioContext) return audioContext;
@@ -17,6 +26,7 @@ export function initAudioContext() {
     for (const evt of ['pointerdown', 'keydown', 'drop', 'touchend']) {
         document.addEventListener(evt, resumeIfSuspended, { capture: true, passive: true });
     }
+    if (audioContext.state === 'running' && !audioShouldRun) audioContext.suspend().catch(() => {});
     console.log("AudioContext initialized. State:", audioContext.state);
     return audioContext;
 }
@@ -26,7 +36,7 @@ export function getAudioContext() {
 }
 
 export async function resumeAudioContextOnGesture() {
-    if (audioContext && audioContext.state === 'suspended') {
+    if (audioContext && audioShouldRun && audioContext.state === 'suspended') {
         try {
             await audioContext.resume();
         } catch (e) {

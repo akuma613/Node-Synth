@@ -1,7 +1,8 @@
 // js/nodeManager.js
 import { createNodeInstance, resetNodeIdCounter as resetFactoryNodeIdCounter } from './nodeFactory.js';
 import { workspace } from './main.js';
-import { removeConnectionsForNode, updateConnectionsForNodeMovement } from './connectionManager.js'; // This import should now be valid
+import { removeConnectionsForNode, updateConnectionsForNodeMovement } from './connectionManager.js';
+import { initNodeForTransport } from './transport.js';
 
 
 export let nodes = [];
@@ -16,6 +17,7 @@ export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
        } else {
            console.error("Workspace element not found in nodeManager.addNodeToWorkspace");
        }
+       initNodeForTransport(newNodeInstance); // while stopped, start at its beginning values
        return newNodeInstance;
    }
    return null;

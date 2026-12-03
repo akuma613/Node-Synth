@@ -14,7 +14,8 @@ import {
 import { clampFloat, noteToFrequency } from './utils.js'; // noteToFrequency might not be used directly in this file after float_input refactor
 import { getAudioContext } from './audioManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
-import { Node } from './Node.js'; // << ENSURE THIS IMPORT IS PRESENT
+import { Node } from './Node.js';
+import { getSimTime, getMode, MODE_STOPPED } from './transport.js'; // simulation clock (seconds since Play from the start)
 
 import {
 
@@ -99,6 +100,25 @@ function _rebuildSequencerGrid(node) {
     }
     node.updateDisplay();
 }
+// Sets the sequencer to `step` and recomputes its row outputs. Returns true if any output changed.
+function _applySequencerStep(node, step, extraState = {}, forceEvaluate = false) {
+    const st = node.state;
+    const newGates = [...(st.gateOutputs || Array(16).fill(0))];
+    let changed = step !== st.currentStep;
+    let activeCount = 0;
+    for (let r = 0; r < 16; r++) {
+        const isActive = r < st.rows && st.gridData[r]?.[step];
+        if (isActive) activeCount++;
+        const rowValue = st[`rowVal_${r}`] !== undefined ? st[`rowVal_${r}`] : 1.0;
+        const val = isActive ? rowValue : 0.0;
+        if (val !== newGates[r]) { newGates[r] = val; changed = true; }
+    }
+    if (activeCount !== st.activeChannels) changed = true;
+    node.updateState({ ...extraState, currentStep: step, gateOutputs: newGates, activeChannels: activeCount },
+                     { evaluate: changed || forceEvaluate });
+    return changed;
+}
+
 // For Plotter Node
 const PLOTTER_COLORS = [
     MONOKAI.GREEN, MONOKAI.PINK, MONOKAI.BLUE, MONOKAI.ORANGE, MONOKAI.YELLOW, MONOKAI.PURPLE,
@@ -193,7 +213,18 @@ function getValueAtTimeOffset(targetTimeOffset, data, loopDuration) {
 
 
 
-// For LFO Node
+// For LFO Node: value (0..1) of each waveform at phase p (0..1)
+function lfoWaveValue(wave, p) {
+    switch (wave) {
+        case 'SINE': return (Math.sin(p * 2 * Math.PI) + 1) / 2;
+        case 'SQUARE': return p < 0.5 ? 1 : 0;
+        case 'SAWTOOTH': return p;
+        case 'TRIANGLE': return p < 0.5 ? p * 2 : 1 - (p - 0.5) * 2;
+        default: return 0.5;
+    }
+}
+const wrap01 = (x) => ((x % 1) + 1) % 1;
+
 function drawLfoWaveIcon(canvas, waveType) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -592,6 +623,7 @@ export const nodeDefinitions = {
         title: 'LATCH (D)', /* ... same as before ... */
         paletteLabel: 'Latch (D)', category: NODE_CATEGORIES.GENERAL,
         defaultState: { storedValue: undefined },
+        timeState: ['storedValue'], // the latched bit is part of the simulation: rewinds with the timeline, clears on Reset
         handles: { 
             inputs: [ 
                 { name: 'D', dataType: DATA_TYPE_BOOLEAN, _internalId: 'latch_D_in' }, // Changed order for typical D Latch
@@ -768,10 +800,15 @@ export const nodeDefinitions = {
         title: 'LFO',
         paletteLabel: 'LFO (Float)',
         category: NODE_CATEGORIES.FLOAT,
-        defaultState: { lfoWave: 'SINE', lfoFreq: 1, outputValue: 0.5 },
+        // phase: cycles elapsed since Play (0..1, wraps). offset: where in the cycle the wave starts
+        // (0.5 = half a cycle ahead), so LFOs reset together stay in sync unless deliberately offset.
+        defaultState: { lfoWave: 'SINE', lfoFreq: 1, offset: 0, phase: 0, outputValue: 0.5 },
+        timeBased: true,
+        timeState: ['phase', 'outputValue'],
         handles: {
             inputs: [
-                { name: 'Rate', dataType: DATA_TYPE_FLOAT, paramKey: 'lfoFreq' }
+                { name: 'Rate', dataType: DATA_TYPE_FLOAT, paramKey: 'lfoFreq' },
+                { name: 'Offset', dataType: DATA_TYPE_FLOAT, paramKey: 'offset' }
             ],
             outputs: [{ name: 'Out', dataType: DATA_TYPE_FLOAT, getValue: (state) => state.outputValue }]
         },
@@ -810,23 +847,33 @@ export const nodeDefinitions = {
                 node.state.lfoFreq,
                 0.01, 100, 0.1, 2 // min, max, step, precision
             );
+            node.internalElements.offsetPill = createPillSliderWithHandleRow("Offset", 'offset', node.state.offset, 0, 1, 0.01, 2);
             
             // Initial draw of wave icon
             requestAnimationFrame(() => { drawLfoWaveIcon(node.internalElements.waveIconCanvas, node.state.lfoWave); });
         },
-        onAnimate: (node, timeSecondsNow) => { /* ... same logic ... */ 
-            const freq = node.state.lfoFreq; const wave = node.state.lfoWave; const t = (timeSecondsNow * freq) % 1.0; let newValue;
-            switch (wave) {
-                case 'SINE': newValue = (Math.sin(t * 2 * Math.PI) + 1) / 2; break; case 'SQUARE': newValue = t < 0.5 ? 1 : 0; break;
-                case 'SAWTOOTH': newValue = t; break; case 'TRIANGLE': newValue = t < 0.5 ? (t * 2) : (1 - (t - 0.5) * 2); break;
-                default: newValue = 0.5;
-            } if (Math.abs((node.state.outputValue || 0) - newValue) > 1e-4 || node.state.outputValue === undefined) {
-                node.updateState({ outputValue: newValue }, { evaluate: true }); return true;
-            } return false;
+        onAnimate: (node, simTime, dt) => {
+            // Integrate phase so rate changes (e.g. modulated by another LFO) don't make the wave jump.
+            const phase = wrap01(node.state.phase + node.state.lfoFreq * dt);
+            const newValue = lfoWaveValue(node.state.lfoWave, wrap01(phase + node.state.offset));
+            const changed = Math.abs((node.state.outputValue ?? 0) - newValue) > 1e-6;
+            node.updateState({ phase, outputValue: newValue }, { evaluate: changed });
+            return changed;
+        },
+        onTransportReset: (node) => {
+            node.updateState({ outputValue: lfoWaveValue(node.state.lfoWave, wrap01(node.state.offset)) }, { evaluate: false });
         },
         onStateUpdate: (node, oldState, newState) => {
             if (node.internalElements.freqPill?.updatePillValue && newState.lfoFreq !== oldState.lfoFreq) {
                 node.internalElements.freqPill.updatePillValue(newState.lfoFreq);
+            }
+            if (node.internalElements.offsetPill?.updatePillValue && newState.offset !== oldState.offset) {
+                node.internalElements.offsetPill.updatePillValue(newState.offset);
+            }
+            // Offset/wave changes apply immediately, even while paused or stopped.
+            if (newState.offset !== oldState.offset || newState.lfoWave !== oldState.lfoWave) {
+                const v = lfoWaveValue(newState.lfoWave, wrap01(newState.phase + newState.offset));
+                if (v !== newState.outputValue) node.updateState({ outputValue: v });
             }
             if (oldState.lfoWave !== newState.lfoWave) {
                 if (node.internalElements.selectWave) {
@@ -1187,6 +1234,8 @@ export const nodeDefinitions = {
     },
    
     'graph_plotter': {
+    timeBased: true,
+    onTransportReset: (node) => { (node.state.dataChannels || []).forEach(ch => { ch.history = []; ch.lastValue = undefined; }); },
     title: 'Graph Plotter',
     paletteLabel: 'Graph Plotter',
     category: NODE_CATEGORIES.GENERAL, // Changed category, or new "Visualizers"
@@ -1332,14 +1381,17 @@ export const nodeDefinitions = {
                 if (nV !== undefined) {
                     if (typeof nV === 'boolean') nV = nV ? 1 : 0;
                     if (typeof nV === 'number' && !isNaN(nV)) {
-                        ch.history.push({ time: timeSecondsNow, value: nV });
+                        const lastPt = ch.history[ch.history.length - 1];
+                        if (lastPt && lastPt.time === timeSecondsNow) lastPt.value = nV;
+                        else ch.history.push({ time: timeSecondsNow, value: nV });
                         if (ch.lastValue !== nV) {
                             ch.lastValue = nV;
                             legendUpdate = true;
                         }
                     }
                 }
-                ch.history = ch.history.filter(p => p.time >= graphStartTime);
+                // Keep only the visible window; also drop points "from the future" after rewinding the timeline.
+                ch.history = ch.history.filter(p => p.time >= graphStartTime && p.time <= timeSecondsNow);
             } else {
                 ch.history = []; // Should not happen if _plotterRefreshHandles is correct
             }
@@ -1536,8 +1588,11 @@ export const nodeDefinitions = {
             nextBeatValue: 0.5,
             lastBeatTimestamp: 0,
             timeAccumulator: 0,
-            currentOutputValue: 0.5
+            currentOutputValue: 0.5,
+            offset: 0 // fraction of a beat (0..1) the node starts into its first beat on Play
         },
+        timeBased: true,
+        timeState: ['currentBeatValue', 'nextBeatValue', 'lastBeatTimestamp', 'timeAccumulator', 'currentOutputValue'],
         handles: {
             inputs: [
                 { name: 'Min', dataType: DATA_TYPE_FLOAT, paramKey: 'minValue' },
@@ -1548,7 +1603,8 @@ export const nodeDefinitions = {
                 { name: 'Max Step', dataType: DATA_TYPE_FLOAT, paramKey: 'maxStep' },     // New Handle
                 { name: 'Clamp Value', dataType: DATA_TYPE_FLOAT, paramKey: 'clampValue' },
                 { name: 'Clamp Enable', dataType: DATA_TYPE_BOOLEAN, paramKey: 'clampEnabled' },
-                { name: 'Play/Pause', dataType: DATA_TYPE_BOOLEAN, paramKey: 'isPlaying' }
+                { name: 'Play/Pause', dataType: DATA_TYPE_BOOLEAN, paramKey: 'isPlaying' },
+                { name: 'Offset', dataType: DATA_TYPE_FLOAT, paramKey: 'offset' }
             ],
             outputs: [
                 { name: 'Out', dataType: DATA_TYPE_FLOAT, getValue: (state) => state.currentOutputValue }
@@ -1581,6 +1637,9 @@ export const nodeDefinitions = {
             );
             node.internalElements.holdPill = createPillSliderWithHandleRow(
                 "Hold %", 'holdPercentage', node.state.holdPercentage, 0, 100, 1, 0
+            );
+            node.internalElements.offsetPill = createPillSliderWithHandleRow(
+                "Offset", 'offset', node.state.offset, 0, 1, 0.01, 2
             );
             // New Pill Sliders for Min Step and Max Step
             node.internalElements.minStepPill = createPillSliderWithHandleRow(
@@ -1645,6 +1704,21 @@ export const nodeDefinitions = {
                 minStep: finalMinStep, maxStep: finalMaxStep
             }, { evaluate: false });
         },
+        onTransportReset: (node) => {
+            // Fresh random values for every run from the beginning; start `offset` beats into the first beat.
+            const { minValue, maxValue, clampEnabled, clampValue, tempo } = node.state;
+            const lo = Math.min(minValue, maxValue), hi = Math.max(minValue, maxValue);
+            const roll = () => {
+                const v = Math.random() * (hi - lo) + lo;
+                return (clampEnabled === 1 && clampValue > 0) ? roundToNearestMultiple(v, clampValue) : v;
+            };
+            const first = roll();
+            const beatInterval = 60.0 / Math.max(1, tempo || 120);
+            node.updateState({
+                currentBeatValue: first, nextBeatValue: roll(), currentOutputValue: first,
+                lastBeatTimestamp: 0, timeAccumulator: wrap01(node.state.offset || 0) * beatInterval,
+            }, { evaluate: false });
+        },
         onStateUpdate: (node, oldState, newState) => {
             let stateWasModified = false;
 
@@ -1700,6 +1774,14 @@ export const nodeDefinitions = {
             if (node.internalElements.clampValuePill?.updatePillValue && newState.clampValue !== oldState.clampValue) {
                 node.internalElements.clampValuePill.updatePillValue(newState.clampValue);
             }
+            if (node.internalElements.offsetPill?.updatePillValue && newState.offset !== oldState.offset) {
+                node.internalElements.offsetPill.updatePillValue(newState.offset);
+            }
+            // While stopped, apply a new offset immediately (it sets how far into the first beat Play starts).
+            if (newState.offset !== oldState.offset && getMode() === MODE_STOPPED) {
+                const beatInterval = 60.0 / Math.max(1, newState.tempo || 120);
+                node.updateState({ timeAccumulator: wrap01(newState.offset || 0) * beatInterval }, { evaluate: false });
+            }
 
             if (node.internalElements.interpolationSelect && node.internalElements.interpolationSelect.value !== newState.interpolationMode) {
                 node.internalElements.interpolationSelect.value = newState.interpolationMode;
@@ -1714,8 +1796,7 @@ export const nodeDefinitions = {
             }
 
             if (oldState.isPlaying === 0 && newState.isPlaying === 1 && newState.lastBeatTimestamp > 0) {
-                 const animationEngine = window.appModules?.animationEngine;
-                 const timeNow = animationEngine?.animationLoopCurrentTimeSeconds !== undefined ? animationEngine.animationLoopCurrentTimeSeconds : (performance.now() / 1000.0);
+                 const timeNow = getSimTime();
                  node.updateState({ lastBeatTimestamp: timeNow - newState.timeAccumulator }, { evaluate: false });
             }
         },
@@ -1897,6 +1978,8 @@ export const nodeDefinitions = {
 // }; // End of export const nodeDefinitions
 
     'envelope_generator': {
+    timeBased: true,
+    timeState: ['_actualGateInputState', '_lastGateInputForTrigger', '_isCycleActive', 'envelopePhase', 'currentLevel', 'phaseStartTime', 'levelAtPhaseStart'],
     title: (state) => `Env (${state.behaviorMode || 'GATE'})`,
     paletteLabel: 'Envelope (ADSR/AR)',
     category: NODE_CATEGORIES.FLOAT,
@@ -2002,7 +2085,7 @@ export const nodeDefinitions = {
         let stateChanges = { _lastGateInputForTrigger: currentGateIsTrue }; // Always update this
         let needsUpdate = previousLastGateForTrigger !== currentGateIsTrue; // Basic check if raw input changed
 
-        const timeNow = window.appModules?.animationEngine?.animationLoopCurrentTimeSeconds || (performance.now() / 1000.0);
+        const timeNow = getSimTime();
 
         if (node.state.behaviorMode === 'GATE') {
             if (currentGateIsTrue && !previousActualGateState) { // Gate rising edge
@@ -2191,6 +2274,8 @@ export const nodeDefinitions = {
     },
 
     'signal_trigger_pulse': {
+    timeBased: true,
+    timeState: ['_previousSignalValue', '_pulseActiveUntil', '_outputGateValue'],
     title: (state) => `Float to Gate`,
     paletteLabel: 'Float to Gate',
     category: NODE_CATEGORIES.GENERAL,
@@ -2266,7 +2351,7 @@ export const nodeDefinitions = {
         if (currentSignalValue !== undefined) {
             if (node.state._previousSignalValue !== undefined) { // We have a previous value to compare against
                 if (currentSignalValue !== node.state._previousSignalValue) { // Signal has changed
-                    const timeNow = window.appModules?.animationEngine?.animationLoopCurrentTimeSeconds || (performance.now() / 1000.0);
+                    const timeNow = getSimTime();
                     const duration = Math.max(0.001, node.state.pulseDuration); // Ensure positive duration
 
                     stateChanges._pulseActiveUntil = timeNow + duration;
@@ -2440,6 +2525,10 @@ export const nodeDefinitions = {
     },
 
     'loop_recorder': {
+    timeBased: true,
+    // The recorded loop itself (recordedData/loopDuration) is kept on Reset; only playback/record progress rewinds.
+    timeState: ['_currentRecordingStartTime', '_currentPlaybackStartTime', '_isCurrentlyRecording', '_isCurrentlyPlaying',
+                '_actualPlayheadPosition', 'outputValue', '_lastRecordInputState', '_lastPlayInputState', '_lastSignalValueForRecording'],
     title: (state) => {
         let status = state._isCurrentlyRecording ? 'REC' : (state._isCurrentlyPlaying ? 'PLAY' : 'IDLE');
         if (state._isCurrentlyPlaying && state.playbackFactor !== 1) {
@@ -2542,7 +2631,7 @@ export const nodeDefinitions = {
         }, { evaluate: false });
     },
     evaluate: (node, inputValues) => {
-        const timeNow = window.appModules?.animationEngine?.animationLoopCurrentTimeSeconds || (performance.now() / 1000.0);
+        const timeNow = getSimTime();
         let stateChanges = {};
         let needsStateUpdate = false;
 
@@ -3859,8 +3948,9 @@ export const nodeDefinitions = {
         category: NODE_CATEGORIES.GENERAL,
         defaultState: (() => {
             const state = {
-                rows: 4, steps: 8, tempo: 120, isPlaying: 1, 
-                currentStep: 0, lastBeatTimestamp: 0, 
+                rows: 4, steps: 8, tempo: 120, isPlaying: 1,
+                currentStep: 0, _stepPhase: 0, // _stepPhase: progress (0..1) toward the next step
+                offset: 0, // step the pattern starts on when Play begins from the start
                 gridData: [], gateOutputs: Array(16).fill(0),
                 activeChannels: 0 // Tracks how many rows are firing on the current step
             };
@@ -3868,10 +3958,13 @@ export const nodeDefinitions = {
             for(let i = 0; i < 16; i++) state[`rowVal_${i}`] = 1.0;
             return state;
         })(),
+        timeBased: true,
+        timeState: ['currentStep', '_stepPhase', 'gateOutputs', 'activeChannels'],
         handles: {
             inputs: [
                 { name: 'Tempo', dataType: DATA_TYPE_FLOAT, paramKey: 'tempo' },
                 { name: 'Play/Pause', dataType: DATA_TYPE_BOOLEAN, paramKey: 'isPlaying' },
+                { name: 'Offset', dataType: DATA_TYPE_FLOAT, paramKey: 'offset' },
                 // Pre-allocate 16 dynamic input handles
                 ...Array.from({length: 16}, (_, i) => ({ 
                     name: `R${i+1} Val`, dataType: DATA_TYPE_FLOAT, paramKey: `rowVal_${i}` 
@@ -3896,7 +3989,8 @@ export const nodeDefinitions = {
                 createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision);
 
             // Tempo & Play/Pause
-            node.internalElements.tempoPill = createPillSliderWithHandleRow("Tempo", 'tempo', node.state.tempo, 10, 960, 1, 0).pillWidget;
+            node.internalElements.tempoPill = createPillSliderWithHandleRow("Tempo", 'tempo', node.state.tempo, 10, 960, 1, 0);
+            node.internalElements.offsetPill = createPillSliderWithHandleRow("Offset", 'offset', node.state.offset, 0, 31, 1, 0);
 
             node.internalElements.playToggleButton = createButton(
                 node.state.isPlaying ? "Pause" : "Play",
@@ -3930,8 +4024,9 @@ export const nodeDefinitions = {
             // Pre-create all 16 row pill sliders
             node.internalElements.rowUIs = [];
             for (let i = 0; i < 16; i++) {
-                const uiObj = createPillSliderWithHandleRow(`R${i+1} Val`, `rowVal_${i}`, node.state[`rowVal_${i}`], undefined, undefined, 0.1, 2);
-                node.internalElements.rowUIs.push(uiObj);
+                const pill = createPillSliderWithHandleRow(`R${i+1} Val`, `rowVal_${i}`, node.state[`rowVal_${i}`], undefined, undefined, 0.1, 2);
+                // { pillWidget, rowElement } is the shape _refreshSequencerVisibility and onStateUpdate expect.
+                node.internalElements.rowUIs.push({ pillWidget: pill, rowElement: pill.parentElement });
             }
 
             // Grid UI Container
@@ -3957,7 +4052,7 @@ export const nodeDefinitions = {
                 gateOutputs: Array(16).fill(0),
                 activeChannels: 0,
                 currentStep: 0,
-                lastBeatTimestamp: 0
+                _stepPhase: 0
             }, { evaluate: false });
 
             // Using requestAnimationFrame to ensure the engine has built the output wrapper elements
@@ -3988,16 +4083,17 @@ export const nodeDefinitions = {
             if (node.internalElements.tempoPill?.updatePillValue && newState.tempo !== oldState.tempo) {
                 node.internalElements.tempoPill.updatePillValue(newState.tempo);
             }
+            if (node.internalElements.offsetPill?.updatePillValue && newState.offset !== oldState.offset) {
+                node.internalElements.offsetPill.updatePillValue(newState.offset);
+            }
+            // While stopped, a new offset moves the starting step right away; during a run it applies from the next Reset.
+            if (newState.offset !== oldState.offset && getMode() === MODE_STOPPED) {
+                node.definition.onTransportReset(node);
+            }
             if (node.internalElements.playToggleButton) {
                 node.internalElements.playToggleButton.textContent = newState.isPlaying ? "Pause" : "Play";
                 if(newState.isPlaying) node.internalElements.playToggleButton.classList.add('active-toggle'); 
                 else node.internalElements.playToggleButton.classList.remove('active-toggle');
-            }
-
-            // Prevent rapid-fire step catchup when unpausing
-            if (oldState.isPlaying === 0 && newState.isPlaying === 1) {
-                const timeNow = window.appModules?.animationEngine?.animationLoopCurrentTimeSeconds || (performance.now() / 1000.0);
-                node.updateState({ lastBeatTimestamp: timeNow }, { evaluate: false });
             }
 
             node.updateDisplay();
@@ -4020,66 +4116,27 @@ export const nodeDefinitions = {
                 }
             }
         },
-        onAnimate: (node, timeSecondsNow) => {
-            if (node.state.isPlaying === 0) return false;
-
-            const tempo = Math.max(1, node.state.tempo);
-            const stepsPerBeat = 4; // Assuming 16th notes
-            const stepIntervalSeconds = 60.0 / (tempo * stepsPerBeat);
-
-            if (node.state.lastBeatTimestamp === 0) {
-                node.updateState({ lastBeatTimestamp: timeSecondsNow }, { evaluate: false });
+        onAnimate: (node, simTime, dt) => {
+            if (node.state.isPlaying === 0 || dt <= 0) return false;
+            // 16th-note steps. Progress accumulates from the shared clock, so sequencers reset together
+            // stay locked, and tempo changes take effect smoothly without drift.
+            const stepInterval = 60.0 / (Math.max(1, node.state.tempo) * 4);
+            let phase = node.state._stepPhase + dt / stepInterval;
+            if (phase < 1) {
+                node.updateState({ _stepPhase: phase }, { evaluate: false });
                 return false;
             }
-
-            if (timeSecondsNow >= node.state.lastBeatTimestamp + stepIntervalSeconds) {
-                const nextStep = (node.state.currentStep + 1) % node.state.steps;
-                let newGates = [...node.state.gateOutputs];
-                let outputsChanged = false;
-                let newActiveCount = 0;
-
-                // Step index changed, which means our 'Step Index' output changed
-                if (nextStep !== node.state.currentStep) {
-                    outputsChanged = true;
-                }
-
-                for (let r = 0; r < node.state.rows; r++) {
-                    const isActive = node.state.gridData[r]?.[nextStep];
-                    
-                    if (isActive) newActiveCount++; // Tally up active cells for this step
-
-                    const rowValKey = `rowVal_${r}`;
-                    const rowValue = node.state[rowValKey] !== undefined ? node.state[rowValKey] : 1.0;
-                    
-                    const val = isActive ? rowValue : 0.0;
-                    if (val !== newGates[r]) {
-                        newGates[r] = val;
-                        outputsChanged = true;
-                    }
-                }
-
-                // Zero out inactive rows entirely in the output array
-                for (let r = node.state.rows; r < 16; r++) {
-                    if (newGates[r] !== 0) {
-                        newGates[r] = 0;
-                        outputsChanged = true;
-                    }
-                }
-
-                if (node.state.activeChannels !== newActiveCount) {
-                    outputsChanged = true;
-                }
-
-                node.updateState({
-                    currentStep: nextStep,
-                    lastBeatTimestamp: timeSecondsNow,
-                    gateOutputs: newGates,
-                    activeChannels: newActiveCount // Push the tally to state
-                }, { evaluate: outputsChanged });
-
-                return outputsChanged;
-            }
-            return false;
+            let step = node.state.currentStep;
+            let guard = 0;
+            while (phase >= 1 && guard++ < 64) { phase -= 1; step = (step + 1) % node.state.steps; }
+            const changed = _applySequencerStep(node, step, { _stepPhase: phase });
+            return changed;
+        },
+        onTransportReset: (node) => {
+            const steps = Math.max(1, node.state.steps);
+            const start = ((Math.round(node.state.offset || 0) % steps) + steps) % steps;
+            // Output the starting step immediately so step `offset` sounds at t = 0.
+            _applySequencerStep(node, start, { _stepPhase: 0 }, true);
         }
     },
 };

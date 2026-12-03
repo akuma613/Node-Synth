@@ -1,5 +1,5 @@
 import { removeNode, addNodeToWorkspace, getAllNodes } from './nodeManager.js'; // addNodeToWorkspace is now correctly imported
-import { cancelPendingConnection } from './connectionManager.js';
+import { cancelPendingConnection, clearConnectionSelection, deleteSelectedConnection, getSelectedConnectionId } from './connectionManager.js';
 import { triggerEvaluation } from './evaluationEngine.js';
 import { lastMousePositionInWorkspace, getScale } from './workspaceManager.js';
 
@@ -9,6 +9,7 @@ let clipboardNodeData = [];
 export function updateSelectionOnNodeClick(nodeIdToUpdate, isShiftKey) {
     const node = getAllNodes().find(n => n.id === nodeIdToUpdate);
     if (!node) return;
+    clearConnectionSelection();
 
     const currentlySelected = selectedNodeIds.includes(nodeIdToUpdate);
 
@@ -45,6 +46,7 @@ function clearAllSelectionsExcept(excludeNodeId = null) {
 }
 
 export function clearSelection() {
+    clearConnectionSelection();
     selectedNodeIds.forEach(id => {
         const node = getAllNodes().find(n => n.id === id);
         if (node) node.element.classList.remove('selected');
@@ -141,6 +143,8 @@ export function initSelectionHotkeys() {
             const connManager = window.appModules && window.appModules.connectionManager;
             if (connManager && connManager.isConnectionPending && connManager.isConnectionPending()) { // Check function exists
                 cancelPendingConnection();
+            } else if (getSelectedConnectionId()) {
+                clearConnectionSelection();
             } else if (selectedNodeIds.length > 0) {
                 clearSelection();
             }
@@ -161,6 +165,7 @@ export function initSelectionHotkeys() {
             const targetTagName = document.activeElement?.tagName.toLowerCase();
             if (targetTagName !== 'input' && targetTagName !== 'textarea' && targetTagName !== 'select') {
                  e.preventDefault();
+                 if (deleteSelectedConnection()) return; // a selected wire takes priority
                  deleteSelectedNodes();
             }
         } else if (e.ctrlKey || e.metaKey) {

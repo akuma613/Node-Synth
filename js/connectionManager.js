@@ -8,6 +8,30 @@ import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC
 
 export let connections = [];
 let pendingConnection = null;
+let selectedConnectionId = null;
+
+// --- Wire selection: hover highlights, click selects, Delete/Backspace removes (see selectionManager) ---
+export function getSelectedConnectionId() { return selectedConnectionId; }
+
+export function selectConnection(connId) {
+    const prev = selectedConnectionId;
+    selectedConnectionId = connId;
+    [prev, connId].forEach(id => { const c = connections.find(x => x.id === id); if (c) updateConnectionStyle(c); });
+}
+
+export function clearConnectionSelection() {
+    if (!selectedConnectionId) return;
+    const c = connections.find(x => x.id === selectedConnectionId);
+    selectedConnectionId = null;
+    if (c) updateConnectionStyle(c);
+}
+
+export function deleteSelectedConnection() {
+    if (!selectedConnectionId) return false;
+    removeConnectionById(selectedConnectionId);
+    selectedConnectionId = null;
+    return true;
+}
 
 export function isConnectionPending() { return !!pendingConnection; }
 
@@ -140,9 +164,13 @@ function createConnection(outputHandleObj, inputHandleObj) {
         dataType: connectionDataType
     };
     connection.pathElement.id = connId;
-    connection.pathElement.dataset.connId = connId; // For easier selection/deletion
+    connection.pathElement.dataset.connId = connId;
     connection.pathElement.classList.add(`connection-${connection.dataType || DATA_TYPE_GENERIC}`);
-    if (connectionsSvg) connectionsSvg.appendChild(connection.pathElement);
+    // Wide, invisible twin path that receives the mouse, so thin wires are easy to hover/click.
+    connection.hitElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    connection.hitElement.classList.add('connection-hit');
+    connection.hitElement.dataset.connId = connId;
+    if (connectionsSvg) { connectionsSvg.appendChild(connection.pathElement); connectionsSvg.appendChild(connection.hitElement); }
     connections.push(connection);
 
     const fromNodeInstance = findNodeById(outputHandleObj.nodeId);
@@ -179,9 +207,14 @@ function createConnection(outputHandleObj, inputHandleObj) {
 
     updateConnectionPath(connection);
     updateConnectionStyle(connection);
-    connection.pathElement.addEventListener('click', (e) => {
-        e.stopPropagation(); // Prevent node selection or workspace pan
-        removeConnectionById(connection.id);
+    const hit = connection.hitElement;
+    hit.addEventListener('mouseenter', () => { connection.hovered = true; updateConnectionStyle(connection); });
+    hit.addEventListener('mouseleave', () => { connection.hovered = false; updateConnectionStyle(connection); });
+    hit.addEventListener('mousedown', (e) => e.stopPropagation()); // don't start a workspace pan
+    hit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.appModules?.selectionManager?.clearSelection(); // so Delete removes only the wire
+        selectConnection(connection.id);
     });
     triggerEvaluation(); // Evaluate after new connection
 }
@@ -190,9 +223,9 @@ export function removeConnectionById(connId) {
     const index = connections.findIndex(c => c.id === connId);
     if (index > -1) {
         const conn = connections[index];
-        if (conn.pathElement?.parentNode) {
-            conn.pathElement.remove();
-        }
+        if (conn.pathElement?.parentNode) conn.pathElement.remove();
+        if (conn.hitElement?.parentNode) conn.hitElement.remove();
+        if (selectedConnectionId === connId) selectedConnectionId = null;
 
         const fromNodeInstance = findNodeById(conn.fromNode);
         const toNodeInstance = findNodeById(conn.toNode);
@@ -296,7 +329,9 @@ export function updateConnectionPath(connection) {
     const x2 = r2.left + r2.width / 2 - rC.left;
     const y2 = r2.top + r2.height / 2 - rC.top;
 
-    connection.pathElement.setAttribute('d', getBezierPath(x1, y1, x2, y2));
+    const d = getBezierPath(x1, y1, x2, y2);
+    connection.pathElement.setAttribute('d', d);
+    connection.hitElement?.setAttribute('d', d);
 }
 
 export function updateAllConnectionPaths() {
@@ -332,6 +367,8 @@ export function updateConnectionStyle(connection) {
     // Reset classes and re-apply based on current data type
     connection.pathElement.className.baseVal = ''; // Clear all SVG classes
     connection.pathElement.classList.add(`connection-${connection.dataType || DATA_TYPE_GENERIC}`);
+    if (connection.hovered) connection.pathElement.classList.add('connection-hover');
+    if (connection.id === selectedConnectionId) connection.pathElement.classList.add('connection-selected');
 
     // Special styling for boolean connections based on source value
     if (connection.dataType === DATA_TYPE_BOOLEAN) {
