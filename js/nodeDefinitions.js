@@ -437,13 +437,25 @@ function _plotterApplySize(node) {
     if (node.internalElements.graphCanvas) node.internalElements.graphCanvas.style.height = `${h}px`;
 }
 
+// Index of the last sample with time <= t (-1 if none). History is sorted by time.
+function _plotIndexAtOrBefore(hist, t) {
+    let lo = 0, hi = hist.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (hist[mid].time <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans;
+}
+const PLOT_HISTORY_SECONDS = 610; // matches the timeline cache (10 min) plus a little slack
+
 function _plotterYRange(node, startTime, endTime) {
     const st = node.state;
     if (!st.autoScaleY) return { yMin: st.yMin, yMax: st.yMax === st.yMin ? st.yMin + 1 : st.yMax };
     let lo = Infinity, hi = -Infinity;
-    st.dataChannels.forEach(ch => ch.history.forEach(p => {
-        if (p.time >= startTime && p.time <= endTime) { if (p.value < lo) lo = p.value; if (p.value > hi) hi = p.value; }
-    }));
+    st.dataChannels.forEach(ch => {
+        const h = ch.history;
+        const end = _plotIndexAtOrBefore(h, endTime + 1e-9);
+        for (let i = Math.max(0, _plotIndexAtOrBefore(h, startTime)); i <= end; i++) {
+            const v = h[i].value; if (v < lo) lo = v; if (v > hi) hi = v;
+        }
+    });
     if (lo === Infinity) return { yMin: 0, yMax: 1 };
     if (lo === hi) return { yMin: lo - 0.5, yMax: hi + 0.5 };
     const pad = (hi - lo) * 0.08;
@@ -500,7 +512,13 @@ function _plotterDraw(node, now) {
     ctx.save();
     ctx.beginPath(); ctx.rect(padL, padT - 2, pw, ph + 4); ctx.clip();
     st.dataChannels.forEach((ch, i) => {
-        const pts = ch.history;
+        const hist = ch.history;
+        const end = _plotIndexAtOrBefore(hist, now + 1e-9);
+        if (end < 0) { ch.lastValue = undefined; return; }
+        let start = _plotIndexAtOrBefore(hist, t0);
+        if (start < 0) start = 0;
+        const pts = hist.slice(start, end + 1); // includes one point before the window so the line enters from the edge
+        ch.lastValue = hist[end].value; // legend shows the value at the playhead
         if (!pts.length) return;
         any = true;
         const color = plotterColor(i);
@@ -1429,30 +1447,39 @@ export const nodeDefinitions = {
             const valEl = h.labelElement?.querySelector('.plot-value');
             if (!valEl) return;
             const v = node.state.dataChannels?.[i]?.lastValue;
-            valEl.textContent = typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toFixed(0) : v.toPrecision(3).replace(/\.?0+$/, '') || '0') : '–';
+            valEl.textContent = typeof v !== 'number' ? '–'
+                : Math.abs(v) >= 1000 ? v.toFixed(0)
+                : Math.abs(v) < 0.0005 ? '0'
+                : String(Number(v.toPrecision(3)));
         });
     },
-    onAnimate: (node, now) => {
+    // Samples are kept for the whole recorded run (not just the visible window), so scrubbing or
+    // replaying the timeline can draw the window ending at any playhead position.
+    //   live frames (dt > 0): drop anything after `now` (e.g. the old future after an edit), then append;
+    //   scrub / replay (dt = 0): never delete; append only if newer than what we have (fills in time this
+    //   plotter hasn't seen, e.g. when it was added mid-run). Replayed values equal the recorded ones.
+    onAnimate: (node, now, dt) => {
         const st = node.state;
-        const t0 = now - Math.max(0.1, st.timeWindow);
-        let legendChanged = false;
+        const live = dt > 0;
+        const keepFrom = now - Math.max(PLOT_HISTORY_SECONDS, st.timeWindow);
         st.dataChannels.forEach((ch, idx) => {
             const h = node.inputs[idx];
             if (!h) { ch.history = []; return; }
+            const hist = ch.history;
+            if (live && hist.length && hist[hist.length - 1].time > now - 1e-9) {
+                ch.history = hist.slice(0, _plotIndexAtOrBefore(hist, now - 1e-9) + 1);
+            }
             let v = h.value;
             if (typeof v === 'boolean') v = v ? 1 : 0;
             if (typeof v === 'number' && !isNaN(v)) {
                 const last = ch.history[ch.history.length - 1];
-                if (last && last.time === now) last.value = v; else ch.history.push({ time: now, value: v });
-                if (ch.lastValue !== v) { ch.lastValue = v; legendChanged = true; }
+                if (!last || last.time < now - 1e-9) ch.history.push({ time: now, value: v });
+                else if (live && Math.abs(last.time - now) <= 1e-9) last.value = v;
             }
-            // Keep the visible window only; also drop points "from the future" after rewinding.
-            if (ch.history.length && (ch.history[0].time < t0 || ch.history[ch.history.length - 1].time > now)) {
-                ch.history = ch.history.filter(p => p.time >= t0 && p.time <= now);
-            }
+            if (ch.history.length && ch.history[0].time < keepFrom) ch.history = ch.history.filter(p => p.time >= keepFrom);
         });
         _plotterDraw(node, now);
-        if (legendChanged) node.updateDisplay();
+        node.updateDisplay();
         return false;
     },
     },

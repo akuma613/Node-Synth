@@ -3,7 +3,8 @@
 // Each frame:
 //   1. the transport advances the simulation clock (only while playing). Behind the end of the
 //      recorded cache it REPLAYS (restores the recorded frame); otherwise the frame is simulated live,
-//   2. live: time-based nodes (definition.timeBased) animate on simulation time;
+//   2. live: time-based nodes (definition.timeBased) animate on simulation time (nodes that only observe,
+//      i.e. timeBased without timeState such as Graph Plotter, run after evaluation in step 3);
 //      always: other nodes with onAnimate (visualizers: Audio Out scope, filter graph) animate on real time,
 //   3. any pending circuit evaluation runs,
 //   4. the transport records the frame (live only).
@@ -22,12 +23,15 @@ function animationLoop(timestamp) {
     const frame = transport.beginFrame(realTime);
     const simulateLive = frame.playing && !frame.replay;
 
+    const observers = []; // time-based nodes with no recorded state (e.g. Graph Plotter): they observe values
     for (const node of nodes) {
         const def = node.definition;
         if (!def.onAnimate) continue;
         try {
             if (def.timeBased) {
-                if (simulateLive) def.onAnimate(node, frame.simTime, frame.dt);
+                if (!simulateLive) continue;
+                if (transport.isUnrecordedTimeNode(def)) observers.push(node);
+                else def.onAnimate(node, frame.simTime, frame.dt);
             } else {
                 def.onAnimate(node, realTime, realDt);
             }
@@ -37,6 +41,11 @@ function animationLoop(timestamp) {
     }
 
     evaluateCircuitIfDirty();
+    // Observers sample AFTER evaluation so they see this frame's values (not last frame's).
+    for (const node of observers) {
+        try { node.definition.onAnimate(node, frame.simTime, frame.dt); }
+        catch (e) { console.error(`onAnimate failed for ${node.type} (${node.id})`, e); }
+    }
     transport.endFrame(frame);
 
     animationFrameId = requestAnimationFrame(animationLoop);
