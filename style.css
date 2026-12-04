@@ -933,7 +933,7 @@ body.pill-dragging { cursor: ew-resize !important; }
 .node-specific-content button.btn-pad:focus-visible {
     display: block; width: 100%; aspect-ratio: 1 / 1; height: auto; padding: 0; margin: 0;
     border: none; outline: none; box-shadow: none; transform: none; transition: none;
-    border-radius: var(--radius-control); background: var(--state-false); cursor: pointer;
+    border-radius: var(--radius-control); background: var(--state-false); cursor: pointer; user-select: none; touch-action: none;
 }
 .node-specific-content button.btn-pad.on { background: var(--state-true); }
 .btn-pad .btn-led, .btn-pad .btn-state { display: none; }

@@ -103,7 +103,7 @@ export const input = {
     title: 'Button',
     paletteLabel: 'Button (toggle / momentary)',
     category: CAT,
-    description: 'A pad to play your patch: click to toggle, or set it to Momentary (on while held). Outputs the On value when on, the Off value when off (1 / 0 by default). Settings: hover and click ⋯. Space or Enter presses it when it has focus.',
+    description: 'A pad to play your patch: click to toggle, or set it to Momentary (on while held). Drag it to move it. Outputs the On value when on, the Off value when off (1 / 0 by default). Settings: hover and click ⋯. Space or Enter presses it when it has focus.',
     defaultState: { value: 0, momentary: false, name: 'Button', onValue: 1, offValue: 0, size: 96 },
     handles: { inputs: [], outputs: [{ name: 'Out', dataType: DATA_TYPE_BOOLEAN, key: 'out' }] },
     buildUI(node, el) {
@@ -112,7 +112,7 @@ export const input = {
         ie.pad = document.createElement('button');
         ie.pad.type = 'button';
         ie.pad.className = 'btn-pad';
-        ie.pad.dataset.nodrag = '1';
+        ie.pad.dataset.nodrag = '1'; // presses are handled here; dragging the pad moves the node (below)
         ie.pad.innerHTML = '<span class="btn-led"></span><span class="btn-state"></span>';
         ie.label = document.createElement('div');
         ie.label.className = 'ctl-label';
@@ -120,11 +120,27 @@ export const input = {
         const press = (down) => {
             if (node.state.momentary) { if (!!node.state.value !== down) { if (down) notifyUserEdit('button'); node.updateState({ value: down ? 1 : 0 }); } }
             else if (down) { notifyUserEdit('button'); node.updateState({ value: node.state.value ? 0 : 1 }); }
-            ie.pad.classList.toggle('pressed', down);
         };
-        ie.pad.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); ie.pad.setPointerCapture?.(e.pointerId); ie.pad.focus({ preventScroll: true }); press(true); });
-        ie.pad.addEventListener('pointerup', () => press(false));
-        ie.pad.addEventListener('pointercancel', () => press(false));
+        // The whole node is the button, so a press that moves more than a few pixels becomes a node drag
+        // (and the press is undone): click to play it, drag to move it.
+        let start = null;
+        ie.pad.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            ie.pad.focus({ preventScroll: true });
+            start = { x: e.clientX, y: e.clientY, before: node.state.value, ev: e, dragging: false };
+            press(true);
+        });
+        ie.pad.addEventListener('pointermove', (e) => {
+            if (!start || start.dragging || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
+            start.dragging = true;
+            if (node.state.value !== start.before) node.updateState({ value: start.before }); // undo the press
+            window.appModules?.selectionManager?.updateSelectionOnNodeClick(node.id, start.ev.shiftKey || start.ev.ctrlKey || start.ev.metaKey);
+            window.appModules?.workspaceManager?.setPotentiallyDraggingNode(node, start.ev);
+        });
+        const release = () => { if (start && !start.dragging) press(false); start = null; };
+        ie.pad.addEventListener('pointerup', release);
+        ie.pad.addEventListener('pointercancel', release);
         ie.pad.addEventListener('mousedown', (e) => e.stopPropagation());
         ie.pad.addEventListener('keydown', (e) => { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); press(true); } });
         ie.pad.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); press(false); } });
