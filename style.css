@@ -925,30 +925,24 @@ body.pill-dragging { cursor: ew-resize !important; }
 .node.btn-node .node-specific-content { gap: 6px; align-items: center; }
 .node.btn-node .ctl-label { text-align: center; width: 100%; padding: 0 2px; }
 .node-specific-content button.btn-pad {
-    /* same language as the Slider: a dark inset well, a white cap like the slider thumb, accent fill when on */
+    /* one indicator only: the cap is red when off, green when on. The well (like the slider track) never changes. */
     position: relative; width: 100%; border-radius: 15px; border: none; cursor: pointer; outline: none;
     background: var(--bg-deep);
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border);
-    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10%;
-    transition: background 0.12s ease, box-shadow 0.12s ease;
+    display: flex; align-items: center; justify-content: center;
 }
 .node-specific-content button.btn-pad:hover { background: var(--bg-deep); }
 .node-specific-content button.btn-pad:focus-visible { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--accent); }
-.node-specific-content button.btn-pad.on {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, var(--bg-deep)), color-mix(in srgb, var(--accent) 75%, var(--bg-deep)));
+.btn-led { /* the cap: same shape and shading as the slider thumb */
+    width: 38%; max-width: 64px; aspect-ratio: 1 / 1; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--state-false) 55%, #fff), var(--state-false) 70%);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    transition: transform 0.08s ease, background 0.1s linear;
 }
-.btn-led { /* the cap */
-    width: 36%; max-width: 64px; aspect-ratio: 1 / 1; border-radius: 50%;
-    background: radial-gradient(circle at 40% 35%, #fff, #d9d9d9 60%, #b8b8b8);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--border);
-    transition: transform 0.08s ease, box-shadow 0.12s ease;
-}
-.btn-pad:hover .btn-led { transform: scale(1.06); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--border); }
-.btn-pad.on .btn-led { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--accent); }
-.btn-pad.on:hover .btn-led { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--accent); }
-.btn-pad.pressed .btn-led { transform: scale(0.9); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--accent); }
-.btn-state { font: 700 10.5px var(--font-mono); letter-spacing: 0.12em; color: var(--text-dim); pointer-events: none; }
-.btn-pad.on .btn-state { color: var(--text); }
+.btn-pad.on .btn-led { background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--state-true) 55%, #fff), var(--state-true) 70%); }
+.btn-pad:hover .btn-led { transform: scale(1.06); }
+.btn-pad.pressed .btn-led { transform: scale(0.9); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.btn-state { display: none; }
 
 /* Slider */
 .node.slider-node .node-specific-content { gap: 6px; }
