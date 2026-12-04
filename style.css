@@ -925,25 +925,29 @@ body.pill-dragging { cursor: ew-resize !important; }
 .node.btn-node .node-specific-content { gap: 6px; align-items: center; }
 .node.btn-node .ctl-label { text-align: center; width: 100%; padding: 0 2px; }
 .node-specific-content button.btn-pad {
-    position: relative; width: 100%; border-radius: 12px; border: 1px solid var(--border); cursor: pointer;
-    background: linear-gradient(180deg, var(--control-hover), var(--control));
-    box-shadow: 0 3px 0 var(--bg-deep), 0 4px 10px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
-    transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.15s ease, border-color 0.15s ease;
-    outline: none;
+    /* same language as the Slider: a dark inset well, a white cap like the slider thumb, accent fill when on */
+    position: relative; width: 100%; border-radius: 15px; border: none; cursor: pointer; outline: none;
+    background: var(--bg-deep);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border);
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10%;
+    transition: background 0.12s ease, box-shadow 0.12s ease;
 }
-.node-specific-content button.btn-pad:hover { border-color: var(--text-dim); background: linear-gradient(180deg, var(--control-hover), var(--control-hover)); }
-.node-specific-content button.btn-pad:focus-visible { border-color: var(--accent); }
-.node-specific-content button.btn-pad.pressed { transform: translateY(3px); box-shadow: 0 0 0 var(--bg-deep), 0 1px 4px rgba(0, 0, 0, 0.25), inset 0 2px 6px rgba(0, 0, 0, 0.3); }
+.node-specific-content button.btn-pad:hover { background: var(--bg-deep); }
+.node-specific-content button.btn-pad:focus-visible { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--accent); }
 .node-specific-content button.btn-pad.on {
-    border-color: var(--state-true);
-    background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--state-true) 38%, var(--control)), var(--control) 75%);
-    box-shadow: 0 3px 0 var(--bg-deep), 0 0 18px color-mix(in srgb, var(--state-true) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, var(--bg-deep)), color-mix(in srgb, var(--accent) 75%, var(--bg-deep)));
 }
-.node-specific-content button.btn-pad.on.pressed { box-shadow: 0 0 0 var(--bg-deep), 0 0 14px color-mix(in srgb, var(--state-true) 40%, transparent), inset 0 2px 6px rgba(0, 0, 0, 0.3); }
-.btn-led { width: 10px; height: 10px; border-radius: 50%; background: var(--bg-deep); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); transition: background 0.1s, box-shadow 0.1s; }
-.btn-pad.on .btn-led { background: var(--state-true); box-shadow: 0 0 8px var(--state-true), 0 0 2px var(--state-true); }
-.btn-state { font: 700 11px var(--font-mono); letter-spacing: 0.12em; color: var(--text-dim); }
+.btn-led { /* the cap */
+    width: 36%; max-width: 64px; aspect-ratio: 1 / 1; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff, #d9d9d9 60%, #b8b8b8);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--border);
+    transition: transform 0.08s ease, box-shadow 0.12s ease;
+}
+.btn-pad:hover .btn-led { transform: scale(1.06); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--border); }
+.btn-pad.on .btn-led { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--accent); }
+.btn-pad.on:hover .btn-led { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--accent); }
+.btn-pad.pressed .btn-led { transform: scale(0.9); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--accent); }
+.btn-state { font: 700 10.5px var(--font-mono); letter-spacing: 0.12em; color: var(--text-dim); pointer-events: none; }
 .btn-pad.on .btn-state { color: var(--text); }
 
 /* Slider */
