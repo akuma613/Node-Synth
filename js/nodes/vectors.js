@@ -88,7 +88,7 @@ export function channelsToCss(mode, ch) {
         default: return rgb(a, b, c);
     }
 }
-const COLOR_MIN = 120, COLOR_MAX = 900;
+const COLOR_MIN = 60, COLOR_MAX = 900;
 
 export const vector_color = {
     title: 'Colour',

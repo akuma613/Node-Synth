@@ -55,7 +55,7 @@ with sync_playwright() as p:
     pg.mouse.click(strap['x'], strap['y'], button='right'); pg.wait_for_timeout(50)
     pg.fill('.zip-menu-name', 'Values'); pg.click('.zip-menu-colors button[data-color="1"]')
     t2 = pg.evaluate("(() => { const t = [...Z.ties.values()][0]; return { name: t.name, label: t.el.querySelector('.zip-label').textContent, color: t.color }; })()")
-    check('right-click menu names and colours the tie', t2['name'] == 'Values' and t2['label'] == 'Values' and 'orange' in t2['color'], json.dumps(t2))
+    check('right-click menu names and colours the tie', t2['name'] == 'Values' and t2['label'].startswith('Values') and 'orange' in t2['color'], json.dumps(t2))
     pg.mouse.click(1350, 820); pg.wait_for_timeout(30)
     check('menu closes on outside click', pg.evaluate("!document.querySelector('.zip-menu')"))
     if True:

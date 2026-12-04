@@ -128,11 +128,15 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 | Remove a tie | Hold **Z** and drag across its strap, double-click it, or select it and press **X** / Delete |
 | Move | Drag the strap; ties also travel with a dragged selection containing both ends of their wires |
 | Select | Click; Shift/Ctrl/Cmd-click toggles; Escape deselects |
-| Rotate / spacing | **R** / Shift+R rotates 15° (Alt: 5°); **S** / Shift+S widens / narrows |
+| Rotate / spacing | **R** / Shift+R rotates to the next exact 15° (Alt: 5°); **S** / Shift+S widens / narrows |
+| Perfect angles | **Q** snaps to the nearest 45° (Shift+Q: 15°); hold **Shift** while drawing a tie to snap it; the right-click menu has horizontal / vertical / diagonal buttons and an exact-degrees field. A selected tie shows its angle. Snapping never reverses the wire order. |
 | Name, colour | Right-click the strap |
 
 ## Selecting, moving, wiring
 Click a node to select it; Shift/Ctrl/Cmd-click adds; Ctrl/Cmd+A selects all; drag to move the selection.
+While dragging, nodes snap to the edges and centres of nearby nodes (a guide line shows the match; hold
+**Alt** to drag freely). With 2+ nodes selected, a toolbar at the top aligns left / centre / right /
+top / middle / bottom, or spaces 3+ nodes evenly (Alt+Shift+←/→/↑/↓ align edges, Alt+Shift+H / V space evenly).
 Copy/paste (Ctrl/Cmd+C, V) keeps the wires between the copied nodes; wires to nodes outside the selection
 are not copied.
 Hover a wire to highlight it, click to select it, Delete removes it. Dropping a wire on a connected input
@@ -162,4 +166,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`; `shot_engine . out [theme]` screenshots a demo patch.

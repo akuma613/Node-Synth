@@ -5,6 +5,7 @@ import { updateAllConnectionPaths, updatePendingConnectionPath, finaliseConnecti
 import { clearSelection, selectedNodeIds, getPrimarySelectedNode } from './selectionManager.js'; // Assuming selectedNodeIds is imported if needed
 import { hideTooltip } from './tooltipManager.js';
 import * as zipTies from './zipTies.js';
+import { beginDragSnap, snapDrag, endDragSnap } from './alignment.js';
 
 let scale = 1.0;
 let translateX = 0;
@@ -131,6 +132,7 @@ function handleDocumentMouseMove(e) {
             });
             // Zip ties whose wires all belong to the dragged nodes travel with them.
             activeDragData.moveTies = zipTies.beginMove(zipTies.tiesFullyWithin(activeDragData.nodeIds));
+            activeDragData.snap = beginDragSnap(activeDragData.nodeIds); // snap guides to other nodes
             document.body.classList.add('no-select');
         }
     }
@@ -141,9 +143,11 @@ function handleDocumentMouseMove(e) {
         const primaryDxWorkspace = dxScreen / scale;
         const primaryDyWorkspace = dyScreen / scale;
 
-        // One delta for the whole selection, clamped so every node stays inside the workspace.
-        const dx = Math.max(activeDragData.minDx, Math.min(activeDragData.maxDx, primaryDxWorkspace));
-        const dy = Math.max(activeDragData.minDy, Math.min(activeDragData.maxDy, primaryDyWorkspace));
+        // One delta for the whole selection: snapped to other nodes' edges/centres (Alt: free), then clamped
+        // so every node stays inside the workspace.
+        const snapped = snapDrag(activeDragData.snap, primaryDxWorkspace, primaryDyWorkspace, e.altKey);
+        const dx = Math.max(activeDragData.minDx, Math.min(activeDragData.maxDx, snapped.dx));
+        const dy = Math.max(activeDragData.minDy, Math.min(activeDragData.maxDy, snapped.dy));
         const primaryNodeNewX = activeDragData.initialPrimaryNodeX + dx;
         const primaryNodeNewY = activeDragData.initialPrimaryNodeY + dy;
         activeDragData.nodeIds.forEach(id => {
@@ -173,6 +177,7 @@ function handleDocumentMouseUp(e) {
             if (node) node.element.style.zIndex = '';
         });
         activeDragData = null;
+        endDragSnap();
         document.body.classList.remove('no-select');
     }
     potentiallyDraggingNodeInstance = null;

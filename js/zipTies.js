@@ -5,7 +5,10 @@
 //   Hold Z and drag across a strap      -> removes that tie (the wires go direct again)
 //   Drag a strap                        -> moves it (and any other selected ties)
 //   Click / Shift- or Ctrl-click        -> select / toggle; Escape deselects
-//   R / Shift+R                         -> rotate selected ties 15° (Alt: 5°)
+//   R / Shift+R                         -> rotate selected ties to the next / previous 15° (Alt: 5°)
+//   Q / Shift+Q                         -> snap selected ties to the nearest 45° / 15°
+//   Shift while drawing a tie           -> its angle snaps to 15° steps
+//   Right-click menu                    -> horizontal / vertical / diagonal, or type an exact angle
 //   S / Shift+S                         -> widen / narrow the wire spacing
 //   X, Delete, Backspace, double-click  -> remove tie
 //   Right-click                         -> name, colour, rotate, remove
@@ -100,6 +103,7 @@ export function createTieFromCut(a, b) {
     const tie = {
         id: `tie-${nextTieId++}`, x: centre.x, y: centre.y,
         angle: Math.atan2(b.y - a.y, b.x - a.x),       // the strap lies along the line you drew
+        home: Math.atan2(b.y - a.y, b.x - a.x),        // drawn orientation (tie-break when snapping exactly 90° away)
         spacing: DEFAULT_SPACING, wireIds: hits.map(h => h.conn.id), name: '', color: TIE_COLORS[0], el: null,
     };
     ties.set(tie.id, tie);
@@ -189,7 +193,8 @@ function renderTie(tie) {
     tie.el.querySelector('.zip-strap-outline').style.strokeWidth = w + 3;
     tie.el.classList.toggle('selected', selected.has(tie.id));
     const label = tie.el.querySelector('.zip-label');
-    label.textContent = tie.name || '';
+    const sel = selected.has(tie.id);
+    label.textContent = sel ? `${tie.name ? tie.name + ' · ' : ''}${displayAngle(tie)}°` : (tie.name || '');
     label.setAttribute('x', (p.x + q.x) / 2);
     label.setAttribute('y', Math.min(p.y, q.y) - 8);
 }
@@ -218,7 +223,29 @@ export function beginMove(ids) {
     return (dx, dy) => start.forEach(({ t, x, y }) => { t.x = x + dx; t.y = y + dy; refreshTie(t); });
 }
 
-function rotateSelected(deg) { selected.forEach(id => { const t = ties.get(id); if (t) { t.angle += deg * Math.PI / 180; refreshTie(t); } }); }
+// Angles: a strap at a+180° is the same line with the wire order reversed, so when setting an angle we pick
+// whichever of the two is closer to the current one (wires never get crossed by a snap).
+const DEG = Math.PI / 180;
+const toDeg = (rad) => rad / DEG;
+function nearestEquivalent(targetDeg, tie) {
+    const cur = toDeg(tie.angle), home = toDeg(tie.home ?? tie.angle);
+    const k = Math.floor((cur - targetDeg) / 180);
+    const c1 = targetDeg + 180 * k, c2 = c1 + 180;
+    const d1 = Math.abs(cur - c1), d2 = Math.abs(cur - c2);
+    // exactly 90° away (e.g. horizontal -> vertical): keep the orientation the strap was drawn with
+    const pick = Math.abs(d1 - d2) < 1e-6 ? (Math.abs(home - c1) <= Math.abs(home - c2) ? c1 : c2) : (d1 < d2 ? c1 : c2);
+    return pick * DEG;
+}
+/** Angle a strap shows to the user: 0..179°, 0 = horizontal, 90 = vertical. */
+export function displayAngle(tie) { return Math.round(((toDeg(tie.angle) % 180) + 180) % 180 * 10) / 10 % 180; }
+function forSelected(fn) { selected.forEach(id => { const t = ties.get(id); if (t) { fn(t); refreshTie(t); } }); }
+/** Rotate to the next multiple of |deg| in that direction (so angles stay exact). */
+function rotateSelected(deg) {
+    const step = Math.abs(deg);
+    forSelected(t => { t.angle = Math.round((toDeg(t.angle) + deg) / step) * step * DEG; });
+}
+export function setAngleSelected(deg) { forSelected(t => { t.angle = nearestEquivalent(deg, t); }); }
+export function snapSelected(stepDeg) { forSelected(t => { t.angle = Math.round(toDeg(t.angle) / stepDeg) * stepDeg * DEG; }); }
 function scaleSelected(f) { selected.forEach(id => { const t = ties.get(id); if (t) { t.spacing = Math.max(4, Math.min(80, t.spacing * f)); refreshTie(t); } }); }
 
 // ---------------------------------------------------------------------------
@@ -265,6 +292,8 @@ function bindTieEvents(tie) {
     hit.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (!selected.has(tie.id)) select(tie.id, false); openMenu(tie, e.clientX, e.clientY); });
 }
 
+const ANGLE_ICON = (deg) => `<svg viewBox="0 0 16 16" width="16" height="16"><line x1="${8 - 6 * Math.cos(deg * DEG)}" y1="${8 - 6 * Math.sin(deg * DEG)}" x2="${8 + 6 * Math.cos(deg * DEG)}" y2="${8 + 6 * Math.sin(deg * DEG)}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+
 function openMenu(tie, x, y) {
     closeMenu();
     menuEl = document.createElement('div');
@@ -272,7 +301,16 @@ function openMenu(tie, x, y) {
     menuEl.innerHTML = `
         <input class="zip-menu-name" type="text" placeholder="Name this tie" maxlength="40">
         <div class="zip-menu-colors">${TIE_COLORS.map((c, i) => `<button data-color="${i}" style="background:${c}" title="Colour"></button>`).join('')}</div>
-        <button data-act="rotate">Rotate 90° <span>R</span></button>
+        <div class="zip-menu-angle">
+            <button data-angle="0" title="Horizontal">${ANGLE_ICON(0)}</button>
+            <button data-angle="90" title="Vertical">${ANGLE_ICON(90)}</button>
+            <button data-angle="45" title="Diagonal ↘ (45°)">${ANGLE_ICON(45)}</button>
+            <button data-angle="135" title="Diagonal ↗ (135°)">${ANGLE_ICON(135)}</button>
+            <label title="Exact angle in degrees (0 = horizontal, 90 = vertical)"><input class="zip-menu-deg" type="number" step="1">°</label>
+        </div>
+        <button data-act="snap45">Snap to 45° <span>Q</span></button>
+        <button data-act="snap15">Snap to 15° <span>⇧Q</span></button>
+        <button data-act="rotate">Rotate 90°</button>
         <button data-act="wider">Wider spacing <span>S</span></button>
         <button data-act="narrower">Narrower spacing <span>⇧S</span></button>
         <button data-act="remove" class="danger">Remove tie <span>X</span></button>`;
@@ -287,7 +325,14 @@ function openMenu(tie, x, y) {
     menuEl.querySelectorAll('[data-color]').forEach(b => b.addEventListener('click', () => {
         selected.forEach(id => { const t = ties.get(id); if (t) { t.color = TIE_COLORS[+b.dataset.color]; renderTie(t); } });
     }));
-    const acts = { rotate: () => rotateSelected(90), wider: () => scaleSelected(1.25), narrower: () => scaleSelected(0.8),
+    const degInput = menuEl.querySelector('.zip-menu-deg');
+    const syncDeg = () => { degInput.value = displayAngle(tie); };
+    syncDeg();
+    degInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') closeMenu(); });
+    degInput.addEventListener('input', () => { const v = parseFloat(degInput.value); if (Number.isFinite(v)) setAngleSelected(v); });
+    menuEl.querySelectorAll('[data-angle]').forEach(b => b.addEventListener('click', () => { setAngleSelected(+b.dataset.angle); syncDeg(); }));
+    const acts = { snap45: () => { snapSelected(45); syncDeg(); }, snap15: () => { snapSelected(15); syncDeg(); },
+                   rotate: () => { rotateSelected(90); syncDeg(); }, wider: () => scaleSelected(1.25), narrower: () => scaleSelected(0.8),
                    remove: () => { deleteSelectedTies(); closeMenu(); } };
     menuEl.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => acts[b.dataset.act]()));
     menuEl.addEventListener('mousedown', e => e.stopPropagation());
@@ -314,6 +359,7 @@ export function initZipTies() {
         if (!selected.size) return;
         const step = e.altKey ? 5 : 15;
         if (e.code === 'KeyR') { e.preventDefault(); rotateSelected(e.shiftKey ? -step : step); }
+        else if (e.code === 'KeyQ') { e.preventDefault(); snapSelected(e.shiftKey ? 15 : 45); }
         else if (e.code === 'KeyS') { e.preventDefault(); scaleSelected(e.shiftKey ? 0.8 : 1.25); }
         else if (e.code === 'KeyX') { e.preventDefault(); deleteSelectedTies(); }
     });
@@ -332,7 +378,14 @@ export function initZipTies() {
         cut = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, lineEl };
         const draw = () => { lineEl.setAttribute('x1', cut.x0); lineEl.setAttribute('y1', cut.y0); lineEl.setAttribute('x2', cut.x1); lineEl.setAttribute('y2', cut.y1); };
         draw();
-        const onMove = (ev) => { cut.x1 = ev.clientX - r.left; cut.y1 = ev.clientY - r.top; draw(); };
+        const onMove = (ev) => {
+            let x1 = ev.clientX - r.left, y1 = ev.clientY - r.top;
+            if (ev.shiftKey) { // snap the strap direction to 15° steps
+                const len = Math.hypot(x1 - cut.x0, y1 - cut.y0), ang = Math.round(Math.atan2(y1 - cut.y0, x1 - cut.x0) / (15 * DEG)) * 15 * DEG;
+                x1 = cut.x0 + Math.cos(ang) * len; y1 = cut.y0 + Math.sin(ang) * len;
+            }
+            cut.x1 = x1; cut.y1 = y1; draw();
+        };
         const onUp = () => {
             document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
             const a = { x: cut.x0, y: cut.y0 }, b = { x: cut.x1, y: cut.y1 };

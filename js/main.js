@@ -18,6 +18,7 @@ import * as transportBar from './transportBar.js';
 import { NODE_CATEGORIES, CATEGORY_ORDER, categorySlug } from './config.js';
 import * as theme from './theme.js';
 import * as zipTies from './zipTies.js';
+import * as alignment from './alignment.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
 
@@ -31,7 +32,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, engineClient, nodeManager, connectionManager, workspaceManager, selectionManager,
-    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies,
+    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies, alignment,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -186,6 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     tooltipManager.initializeTooltip(tooltipElement);
     workspaceManager.initWorkspaceInteractions();
     zipTies.initZipTies();
+    alignment.initAlignment();
     selectionManager.initSelectionHotkeys();
     populatePalette();
     // Repaint things drawn with theme colours (canvases, a few inline colours) when the theme changes.

@@ -857,10 +857,11 @@ body.pill-dragging { cursor: ew-resize !important; }
 }
 .node-resize-grip:hover { opacity: 1; }
 
-/* Vector → Colour: just a big swatch; the mode menu and values fade in on hover */
-.node.color-node { max-width: none; min-width: 120px; }
-.node.color-node .node-main-content { padding: 8px 0; gap: 0; }
-.node.color-node .node-title { padding-top: 5px; padding-bottom: 5px; font-size: 10px; }
+/* Vector → Colour: the node IS the swatch — a plain square, no header; the mode menu and values fade in on hover */
+.node.color-node { max-width: none; min-width: 60px; padding: 0; border: none; background: transparent; border-radius: var(--radius-control); }
+.node.color-node .node-title { display: none; }
+.node.color-node .node-main-content { padding: 0; gap: 0; }
+.node.color-node.selected { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
 .color-swatch {
     position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-control);
     box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
@@ -874,7 +875,7 @@ body.pill-dragging { cursor: ew-resize !important; }
 }
 .color-swatch > .handle.color-in {
     position: absolute; top: 50%; transform: translateY(-50%);
-    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) - 1px);
+    left: calc(-1 * (var(--handle-size) / 2));
 }
 .color-overlay {
     position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; align-items: center; gap: 6px;
@@ -888,6 +889,24 @@ body.pill-dragging { cursor: ew-resize !important; }
 }
 .node-specific-content .color-overlay select.color-mode option { color: var(--text); background: var(--surface); }
 .color-value { flex: 1; text-align: right; font: 600 10px var(--font-mono); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Alignment: snap guides while dragging, and the align/distribute bar for a multi-selection */
+.align-guide { position: absolute; background: var(--accent); pointer-events: none; z-index: 30; box-shadow: 0 0 0 0.5px var(--accent); }
+#align-bar {
+    position: absolute; top: 10px; left: 50%; transform: translate(-50%, -8px); z-index: 60;
+    display: flex; align-items: center; gap: 2px; padding: 4px 6px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+    opacity: 0; pointer-events: none; transition: opacity 0.15s ease, transform 0.15s ease;
+}
+#align-bar.visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+#align-bar button {
+    width: 28px; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0;
+    background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); cursor: pointer;
+}
+#align-bar button:hover:not(:disabled) { background: var(--control-hover); border-color: var(--border); }
+#align-bar button:disabled { opacity: 0.35; cursor: default; }
+#align-bar .align-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+#align-bar .align-count { font: 600 10px var(--font-mono); color: var(--text-dim); margin: 0 4px 0 6px; white-space: nowrap; }
 
 /* Zip ties: straps that bundle wires (see js/zipTies.js) */
 #workspace-container.zip-mode, #workspace-container.zip-mode * { cursor: crosshair !important; }
@@ -903,7 +922,7 @@ body.pill-dragging { cursor: ew-resize !important; }
     paint-order: stroke; stroke: var(--bg); stroke-width: 3px;
 }
 .zip-menu {
-    position: fixed; z-index: 500; min-width: 190px; padding: 6px;
+    position: fixed; z-index: 500; min-width: 222px; padding: 6px;
     display: flex; flex-direction: column; gap: 3px;
     background: var(--surface-raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow);
     font: 12px var(--font-ui);
@@ -914,6 +933,18 @@ body.pill-dragging { cursor: ew-resize !important; }
     font: 12px var(--font-ui); outline: none;
 }
 .zip-menu-name:focus { border-color: var(--accent); }
+.zip-menu-angle { display: flex; align-items: center; gap: 3px; padding: 2px 0 4px; }
+.zip-menu-angle button {
+    width: 28px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center;
+    background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer;
+}
+.zip-menu-angle button:hover { background: var(--control-hover); border-color: var(--accent); }
+.zip-menu-angle label { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--text-dim); font: 11px var(--font-mono); }
+.zip-menu-angle input {
+    width: 48px; height: 24px; padding: 0 4px; text-align: right; font: 600 11px var(--font-mono);
+    background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); outline: none;
+}
+.zip-menu-angle input:focus { border-color: var(--accent); }
 .zip-menu-colors { display: flex; gap: 5px; padding: 2px 2px 5px; }
 .zip-menu-colors button { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
 .zip-menu-colors button:hover { box-shadow: 0 0 0 2px var(--accent); }
