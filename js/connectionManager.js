@@ -126,6 +126,70 @@ export function connectHandles(outputH, inputH) {
     return createConnection(outputH, inputH);
 }
 
+// ---------------------------------------------------------------------------
+// Drop a node onto a wire to insert it: A -> B becomes A -> node -> B
+// ---------------------------------------------------------------------------
+const bez = ([p0, c1, c2, p3], t) => {
+    const m = 1 - t;
+    return { x: m * m * m * p0.x + 3 * m * m * t * c1.x + 3 * m * t * t * c2.x + t * t * t * p3.x,
+             y: m * m * m * p0.y + 3 * m * m * t * c1.y + 3 * m * t * t * c2.y + t * t * t * p3.y };
+};
+const PORT_RANK = { signal: 0, float: 1, boolean: 2, vector: 3, generic: 4 };
+/** The node's ports to use for an insert: input matching the wire's source, output matching its target. */
+function insertPorts(node, fromH, toH) {
+    const score = (h, want, isInput) => (h.dataType === want ? 0 : 10) + (isInput && h.paramKey ? 5 : 0) + (h.key === 'in' || h.key === 'out' ? -1 : 0)
+        + (PORT_RANK[h.dataType] ?? 5) * 0.01 + (h.positionIndex || 0) * 0.001;
+    const ins = node.inputs.filter(h => h.element?.isConnected && h.element.offsetParent !== null);
+    const outs = node.outputs.filter(h => h.element?.isConnected && h.element.offsetParent !== null);
+    if (!ins.length || !outs.length) return null;
+    const inH = [...ins].sort((a, b) => score(a, fromH.dataType, true) - score(b, fromH.dataType, true))[0];
+    const outH = [...outs].sort((a, b) => score(a, toH.dataType, false) - score(b, toH.dataType, false))[0];
+    return { inH, outH };
+}
+
+/** The wire a dragged node is over (its curve passes under the node's body), or null. Only for unconnected nodes. */
+export function findInsertTarget(node) {
+    if (!node || connections.some(c => c.fromNode === node.id || c.toNode === node.id)) return null;
+    if (!node.inputs.length || !node.outputs.length || !workspaceContainer) return null;
+    const cr = workspaceContainer.getBoundingClientRect(), nr = node.element.getBoundingClientRect();
+    const pad = 6, r = { x0: nr.left - cr.left + pad, y0: nr.top - cr.top + pad, x1: nr.right - cr.left - pad, y1: nr.bottom - cr.top - pad };
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    let best = null, bestD = Infinity;
+    for (const c of connections) {
+        for (const seg of c.segments || []) {
+            for (let k = 0; k <= 24; k++) {
+                const p = bez(seg, k / 24);
+                if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+                const d = Math.hypot(p.x - cx, p.y - cy);
+                if (d < bestD) { bestD = d; best = c; }
+            }
+        }
+    }
+    return best;
+}
+
+/** Highlight the wire a dropped node would be inserted into (null clears). */
+export function setInsertTarget(conn) {
+    for (const c of connections) {
+        const want = c === conn;
+        if (!!c.insertTarget !== want) { c.insertTarget = want; updateConnectionStyle(c); }
+    }
+}
+
+/** Replace the wire A -> B with A -> node -> B. Returns true if inserted. */
+export function insertNodeIntoWire(node, conn) {
+    const from = findNodeById(conn.fromNode), to = findNodeById(conn.toNode);
+    const fromH = from?.outputs.find(h => h.id === conn.fromHandle), toH = to?.inputs.find(h => h.id === conn.toHandle);
+    if (!fromH || !toH || from === node || to === node) return false;
+    const ports = insertPorts(node, fromH, toH);
+    if (!ports) return false;
+    notifyUserEdit('insert-node');
+    removeConnectionById(conn.id);
+    connectHandles(fromH, ports.inH);
+    connectHandles(ports.outH, toH);
+    return true;
+}
+
 export function cancelPendingConnection() {
     if (pendingConnection?.tempPathElem?.parentNode) {
         pendingConnection.tempPathElem.remove();
@@ -320,6 +384,7 @@ export function updateConnectionStyle(connection) {
     connection.pathElement.classList.add(`connection-${connection.dataType || DATA_TYPE_GENERIC}`);
     if (connection.hovered) connection.pathElement.classList.add('connection-hover');
     if (connection.id === selectedConnectionId) connection.pathElement.classList.add('connection-selected');
+    if (connection.insertTarget) connection.pathElement.classList.add('connection-insert');
 
     // Special styling for boolean connections based on source value
     if (connection.dataType === DATA_TYPE_BOOLEAN) {

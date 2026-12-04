@@ -134,6 +134,8 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 
 ## Selecting, moving, wiring
 Click a node to select it; Shift/Ctrl/Cmd-click adds; Ctrl/Cmd+A selects all; drag to move the selection.
+Drag an unconnected node over a wire (it highlights) and drop it to insert the node: A → B becomes
+A → node → B, using the node's matching audio/control ports (hold **Alt** to skip).
 While dragging, nodes snap to the edges and centres of nearby nodes (a guide line shows the match; hold
 **Alt** to drag freely). With 2+ nodes selected, a toolbar at the top aligns left / centre / right /
 top / middle / bottom, or spaces 3+ nodes evenly (Alt+Shift+←/→/↑/↓ align edges, Alt+Shift+H / V space evenly).

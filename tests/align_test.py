@@ -100,6 +100,35 @@ with open_app(repo, viewport=(1500, 950)) as (pg, logs):
     if shot: pg.screenshot(path=shot)
     pg.keyboard.press('Escape')
 
+    # drop a node onto a wire to insert it
+    pg.evaluate("T.M.nodeManager.clearAllNodes(); Z.clearAll();")
+    pg.evaluate("window.osc = T.add('oscillator', 60, 120); window.ao = T.add('audio_out', 1150, 120); window.flt = T.add('filter', 500, 560); T.link(osc, 'out', ao, 'l');")
+    pg.wait_for_timeout(100)
+    def drag_to_wire(node, alt=False, wire='T.M.connectionManager.connections[0]'):
+        p0 = pg.evaluate(f"(() => {{ const r = {node}.titleEl.getBoundingClientRect(); return {{ x: r.x + r.width / 2, y: r.y + 10 }}; }})()")
+        mid = pg.evaluate("(() => { const p = " + wire + ".pathElement, q = p.getPointAtLength(p.getTotalLength() / 2), r = document.getElementById('workspace-container').getBoundingClientRect(); return { x: q.x + r.left, y: q.y + r.top }; })()")
+        h = pg.evaluate(f"{node}.element.offsetHeight / 2 - 10")
+        if alt: pg.keyboard.down('Alt')
+        pg.mouse.move(p0['x'], p0['y']); pg.mouse.down(); pg.mouse.move(p0['x'] + 20, p0['y'] - 20, steps=3)
+        pg.mouse.move(mid['x'], mid['y'] - h, steps=8)
+        hl = pg.evaluate("T.M.connectionManager.connections.some(c => c.pathElement.classList.contains('connection-insert'))")
+        pg.mouse.up()
+        if alt: pg.keyboard.up('Alt')
+        pg.wait_for_timeout(150)
+        return hl
+    wires = lambda: pg.evaluate("T.M.connectionManager.connections.map(c => { const f = T.M.nodeManager.getNodeById(c.fromNode), t = T.M.nodeManager.getNodeById(c.toNode); return f.type + '.' + f.outputs.find(h => h.id === c.fromHandle).key + '>' + t.type + '.' + t.inputs.find(h => h.id === c.toHandle).key; }).sort()")
+    hl = drag_to_wire('flt', alt=True)
+    check('holding Alt: dragging over a wire does not insert', not hl and wires() == ['oscillator.out>audio_out.l'], str(wires()))
+    hl = drag_to_wire('flt')
+    check('dragging an unconnected node over a wire highlights it', hl)
+    check('dropping it inserts the node between the two (audio in -> audio out)', wires() == ['filter.out>audio_out.l', 'oscillator.out>filter.in'], str(wires()))
+    pg.evaluate("window.dly = T.add('delay', 900, 620);")
+    hl = drag_to_wire('dly', wire="T.M.connectionManager.connections.find(c => c.toNode === ao.id)")
+    check('inserting into a chain again: filter -> delay -> audio out', wires() == ['delay.out>audio_out.l', 'filter.out>delay.in', 'oscillator.out>filter.in'], str(wires()))
+    n_before = wires()
+    hl = drag_to_wire('flt')
+    check('a node that already has wires is not inserted', not hl and wires() == n_before, str(wires()))
+
     # colour node is a plain square
     r = pg.evaluate("""async () => { const c = T.add('vector_color', 300, 300); await T.settle(100);
         const rr = c.element.getBoundingClientRect(); return { w: rr.width, h: rr.height, title: getComputedStyle(c.titleEl).display }; }""")

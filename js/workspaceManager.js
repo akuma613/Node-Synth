@@ -155,6 +155,12 @@ function handleDocumentMouseMove(e) {
             if (offset) updateMovedNode(id, primaryNodeNewX + offset.dx, primaryNodeNewY + offset.dy);
         });
         activeDragData.moveTies(dx, dy);
+        // Dragging one unconnected node over a wire: highlight it; dropping inserts the node (Alt: off).
+        if (activeDragData.nodeIds.length === 1) {
+            const node = getAllNodes().find(n => n.id === activeDragData.nodeIds[0]);
+            activeDragData.insertTarget = e.altKey ? null : connMgr()?.findInsertTarget(node);
+            connMgr()?.setInsertTarget(activeDragData.insertTarget);
+        }
     } else if (isPanning) {
         const dx = e.clientX - panStart.x;
         const dy = e.clientY - panStart.y;
@@ -172,6 +178,11 @@ function handleDocumentMouseUp(e) {
         window.appModules.selectionManager.resolvePendingNodeClick(!!activeDragData);
     }
     if (activeDragData) {
+        if (activeDragData.insertTarget) {
+            const node = getAllNodes().find(n => n.id === activeDragData.nodeIds[0]);
+            connMgr()?.setInsertTarget(null);
+            if (node) connMgr()?.insertNodeIntoWire(node, activeDragData.insertTarget);
+        }
         activeDragData.nodeIds.forEach(id => {
             const node = getAllNodes().find(n => n.id === id);
             if (node) node.element.style.zIndex = '';
@@ -188,6 +199,8 @@ function handleDocumentMouseUp(e) {
         document.body.classList.remove('no-select');
     }
 }
+
+const connMgr = () => window.appModules?.connectionManager;
 
 export function setPotentiallyDraggingNode(nodeInstance, event) {
     potentiallyDraggingNodeInstance = nodeInstance;
