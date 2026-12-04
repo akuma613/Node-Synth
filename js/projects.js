@@ -16,7 +16,8 @@ import * as nodeManager from './nodeManager.js';
 import * as connectionManager from './connectionManager.js';
 import * as zipTies from './zipTies.js';
 import * as transport from './transport.js';
-import { getScale, getTranslateX, getTranslateY, setView } from './workspaceManager.js';
+import { getScale, getTranslateX, getTranslateY, setView, resetWorkspaceView } from './workspaceManager.js';
+import { buildDefaultPatch } from './defaultProject.js';
 
 export const EXT = '.nsynth';
 const AUTOSAVE_MS = 1200;
@@ -109,17 +110,19 @@ async function checkAccess(handle, ask) {
 }
 
 /** Restore the remembered folder at startup (and reopen the last project if access is already granted). */
+// ?blank in the URL starts with an empty workspace instead of the starter patch (used by the tests).
+const blankStart = new URLSearchParams(location.search).has('blank');
+
 export async function init() {
-    savedJson = contentJson(serializeProject());
     startAutosave();
     installShortcuts();
-    if (!supported) { emit(); return; }
-    try {
+    if (supported) try {
         const h = await idbGet('vault');
         if (h) { dir = h; access = await checkAccess(h, false); }
     } catch (e) { console.warn('Could not restore the projects folder', e); }
-    if (access === 'granted') await reopenLast();
-    emit();
+    if (supported && access === 'granted') await reopenLast();
+    if (!current && !nodeManager.nodes.length) newProject(); // first visit / nothing to reopen: starter patch
+    else emit();
 }
 async function reopenLast() {
     const last = localStorage.getItem('node-synth-last-project');
@@ -217,11 +220,13 @@ export async function renameProject(newName) {
     return true;
 }
 
-/** Start an empty, untitled patch. */
-export function newProject() {
+/** Start a new, untitled project with the starter patch (js/defaultProject.js); `blank` leaves it empty. */
+export function newProject({ blank = false } = {}) {
     transport.reset();
     zipTies.clearAll();
     nodeManager.clearAllNodes();
+    resetWorkspaceView();
+    if (!blank && !blankStart) buildDefaultPatch();
     current = null;
     savedJson = contentJson(serializeProject());
     localStorage.removeItem('node-synth-last-project');

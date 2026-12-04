@@ -14,7 +14,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
     pg = b.new_page(viewport={'width': 1500, 'height': 900}, has_touch=True)
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-    pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function('window.appModules && window.appModules.ready')
+    pg.goto(f'http://127.0.0.1:{port}/index.html?blank'); pg.wait_for_function('window.appModules && window.appModules.ready')
     V = lambda: pg.evaluate("window.appModules.transportBar.getView()")
     T = lambda: pg.evaluate("window.appModules.transport.getTimelineInfo()")
     pg.evaluate("""() => { const M = window.appModules; const t = document.getElementById('workspace').style.transform.match(/translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/);

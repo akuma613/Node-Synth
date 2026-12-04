@@ -151,7 +151,11 @@ No cloud and no account. Like an Obsidian vault, you pick a folder once, and eve
   green means saved, yellow means unsaved.
 - **Ctrl/Cmd+S** saves; on an Untitled patch it asks for a name. **Ctrl/Cmd+O** (or ▾) lists the folder's projects,
   with search, Save as, New project and Change folder. Click the project name to rename its file.
-- **Clear Workspace** / **New project** start a fresh Untitled patch and leave the open project's file untouched.
+- **New project** (and a first visit) opens a small starter synth: Keyboard → Oscillator → Filter → VCA → Audio Out,
+  with an Envelope on the VCA gated by the keyboard. Press Play, then the A–L keys. Change it in `js/defaultProject.js`.
+  Until you edit it, it doesn't count as unsaved work.
+- **Clear Workspace** empties the canvas into a fresh Untitled patch. Like New project, it leaves the open project's
+  file untouched.
 - Folder access needs a Chromium browser (Chrome, Edge, Opera, Arc, Brave). In Firefox and Safari the bar offers
   **Open file…** and **Download** instead.
 - File format v1: `{ format: 'node-synth', version: 1, savedAt, view, transport: { record }, nodes: [{ type, x, y,
@@ -187,7 +191,7 @@ The palette footer shows the build id so you can confirm which version a browser
 - `js/nodes/*.js`: node UIs (`kit.js` = `defineNode` + helpers); `js/nodeDefinitions.js`: palette order
 - `js/Node.js`, `js/nodeManager.js`, `js/connectionManager.js`, `js/zipTies.js`: patch editing
 - `js/uiBuilder.js`: sliders, selects, curve editor
-- `js/projects.js`: project files, folder access, autosave; `js/projectBar.js`: the palette's project bar
+- `js/projects.js`: project files, folder access, autosave; `js/projectBar.js`: the palette's project bar; `js/defaultProject.js`: the starter patch
 
 ## Tests
 - `node tests/dsp/engine.test.mjs`: engine unit tests (aliasing, filter/EQ response vs analytic, feedback, envelope,
@@ -196,4 +200,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `projects_test` (uses the origin-private file system as the folder); `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.

@@ -53,7 +53,7 @@ def open_app(repo, viewport=(1600, 1000), headless=True):
             page = b.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
             page.on('console', lambda m: logs.append((m.type, m.text)) if m.type in ('error', 'warning') else None)
             page.on('pageerror', lambda e: logs.append(('pageerror', str(e))))
-            page.goto(f'http://127.0.0.1:{srv.server_address[1]}/index.html')
+            page.goto(f'http://127.0.0.1:{srv.server_address[1]}/index.html?blank')
             page.wait_for_function('window.appModules && window.appModules.ready', timeout=20000)
             page.evaluate(HELPERS)
             page.wait_for_timeout(300)

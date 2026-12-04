@@ -2,7 +2,7 @@
 The origin-private file system stands in for a folder on disk. Usage: python3 -I tests/projects_test.py <repo> [shot.png]"""
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import open_app, errors
+from harness import open_app, errors, HELPERS
 
 repo = sys.argv[1]; shot = sys.argv[2] if len(sys.argv) > 2 else None
 fails = []
@@ -92,6 +92,27 @@ with open_app(repo, viewport=(1300, 800)) as (pg, logs):
     pg.reload(); pg.wait_for_function("window.appModules && window.appModules.ready", timeout=20000); pg.wait_for_timeout(300)
     st = pg.evaluate(f"{P}.getState()")
     check('after reload: folder remembered and last project reopened', st['folder'] == 'My Synths' and st['current'] == 'Hiss' and pg.evaluate("window.appModules.nodeManager.nodes.length") == 1, json.dumps(st))
+
+    # starter patch (the harness loads with ?blank; drop it to see what users get)
+    pg.evaluate("localStorage.removeItem('node-synth-last-project')")
+    pg.goto(pg.url.replace('?blank', '')); pg.wait_for_function("window.appModules && window.appModules.ready", timeout=20000); pg.wait_for_timeout(400); pg.evaluate(HELPERS)
+    sp = pg.evaluate(f"""({{ types: window.appModules.nodeManager.nodes.map(n => n.type), wires: window.appModules.connectionManager.connections.length,
+        st: {P}.getState(), lose: {P}.wouldLoseWork(),
+        onScreen: window.appModules.nodeManager.nodes.every(n => {{ const r = n.element.getBoundingClientRect(), c = document.getElementById('workspace-container').getBoundingClientRect();
+            return r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom; }}) }})""")
+    check('first visit opens the starter patch, all on screen, Untitled and not "unsaved work"',
+          sp['types'] == ['keyboard_input', 'oscillator', 'envelope', 'filter', 'amplifier', 'audio_out'] and sp['wires'] == 6 and sp['onScreen']
+          and sp['st']['current'] is None and not sp['lose'], json.dumps(sp))
+    pg.evaluate(f"{P}.openProject('Hiss')"); pg.evaluate(f"{P}.newProject()"); pg.wait_for_timeout(100)
+    check('New project starts from the starter patch', pg.evaluate("window.appModules.nodeManager.nodes.length") == 6 and pg.evaluate(f"{P}.getState().current") is None)
+    pg.mouse.click(1250, 30); pg.evaluate('window.appModules.transport.togglePlay()'); pg.wait_for_timeout(200)
+    pg.keyboard.down('a'); pg.wait_for_timeout(250)
+    env = pg.evaluate("(() => { const n = window.appModules.nodeManager.nodes; return { env: T.out(n.find(x => x.type === 'envelope'), 'out'), freq: T.out(n.find(x => x.type === 'keyboard_input'), 'freq') }; })()")
+    pg.keyboard.up('a'); pg.evaluate('window.appModules.transport.togglePlay()'); pg.wait_for_timeout(50)
+    check('starter patch plays: a key sets the pitch and opens the envelope', env['env'] > 0.3 and abs(env['freq'] - 261.63) < 0.1, json.dumps(env))
+    pg.evaluate("(() => { const b = [...document.querySelectorAll('#palette button')].find(b => /clear/i.test(b.textContent)); b && b.click(); })()"); pg.wait_for_timeout(100)
+    check('Clear Workspace empties the canvas', pg.evaluate("window.appModules.nodeManager.nodes.length") == 0)
+    check('the starter patch is not saved anywhere by itself', pg.evaluate(f"{P}.listProjects().then(l => l.map(p => p.name).sort())") == ['Bass line v2', 'Hiss'])
 
     errs = errors(logs)
     check('no console errors', not errs, '; '.join(errs[:3]))

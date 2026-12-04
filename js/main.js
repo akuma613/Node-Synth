@@ -137,10 +137,10 @@ function populatePalette() {
 }
 
 function handleClearWorkspace() {
-    // Starts a fresh Untitled patch: an open project's file is left as it was (autosave won't empty it).
+    // Empties the canvas as a fresh Untitled patch: an open project's file is left as it was (autosave won't empty it).
     if (projects.wouldLoseWork() && !confirm('Discard the current untitled patch?')) return;
     animationEngine.stopAnimationLoop();
-    projects.newProject();
+    projects.newProject({ blank: true });
     connectionManager.clearAllConnections();
     selectionManager.clearSelection();
     resetWorkspaceView();
