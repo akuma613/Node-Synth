@@ -314,6 +314,50 @@ body.no-select, body.no-select * { user-select: none !important; }
     content: ""; width: 18px; height: 18px; border-radius: 5px; flex-shrink: 0;
     background: linear-gradient(135deg, var(--cat-source), var(--cat-math) 50%, var(--cat-effect));
 }
+/* Project bar (top of the palette) and its project list */
+.project-bar { position: relative; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.pb-row { display: flex; align-items: center; gap: 8px; }
+.pb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-dim); opacity: 0.5; flex-shrink: 0; }
+.pb-dot.ok { background: var(--state-true); opacity: 1; }
+.pb-dot.dirty { background: var(--c-yellow); opacity: 1; }
+.pb-dot.err { background: var(--state-false); opacity: 1; }
+.pb-name { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.pb-rename { flex: 1; min-width: 0; height: 22px; padding: 0 6px; font: 600 13px var(--font-ui); background: var(--control); color: var(--text); border: 1px solid var(--accent); border-radius: 5px; outline: none; }
+.project-bar button.pb-menu { width: 24px; height: 22px; padding: 0; border: none; background: transparent; color: var(--text-dim); border-radius: 5px; cursor: pointer; font-size: 12px; }
+.project-bar button.pb-menu:hover { background: var(--control-hover); color: var(--text); }
+.pb-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; min-height: 18px; font-size: 11px; color: var(--text-dim); }
+.pb-folder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-folder::before { content: "▸ "; opacity: 0.6; }
+.pb-status { white-space: nowrap; }
+.pb-status.dirty { color: var(--c-yellow); }
+.pb-status.err { color: var(--state-false); }
+.project-bar button.pb-primary { width: 100%; height: 26px; margin-top: 2px; font-size: 11.5px; font-weight: 600; background: var(--accent); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; }
+.project-bar button.pb-link { flex: 1; height: 24px; font-size: 11px; background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.pb-toast { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50; padding: 6px 8px; font-size: 11px; color: var(--text); background: var(--surface-raised); border: 1px solid var(--state-false); border-radius: 6px; box-shadow: var(--shadow); }
+.pb-pop {
+    position: fixed; z-index: 600; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    background: var(--surface-raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); font: 12px var(--font-ui); color: var(--text);
+}
+.pb-pop-head { font-size: 11px; color: var(--text-dim); padding: 0 2px; }
+.pb-pop-head b { color: var(--text); font-weight: 600; }
+.pb-pop input { height: 28px; padding: 0 8px; font: 12px var(--font-ui); background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: 6px; outline: none; box-sizing: border-box; width: 100%; }
+.pb-pop input:focus { border-color: var(--accent); }
+.pb-list { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; margin: 0 -2px; }
+.pb-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; text-align: left; background: transparent; border: none; border-radius: 6px; color: var(--text); font: 12.5px var(--font-ui); cursor: pointer; }
+.pb-item:hover { background: var(--control-hover); }
+.pb-item.current { background: var(--control); }
+.pb-item.current .pb-item-name { font-weight: 600; }
+.pb-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-item-date { font-size: 10.5px; color: var(--text-dim); white-space: nowrap; flex-shrink: 0; }
+.pb-empty { padding: 10px 8px; color: var(--text-dim); font-size: 11.5px; line-height: 1.4; }
+.pb-saveas { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.pb-saveas button { height: 28px; padding: 0 12px; font: 600 12px var(--font-ui); background: var(--accent); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.pb-saveas-err { font-size: 11px; color: var(--state-false); min-height: 0; padding: 0 2px; }
+.pb-saveas-err:empty { display: none; }
+.pb-pop-foot { display: flex; gap: 6px; }
+.pb-pop-foot button { flex: 1; height: 26px; font: 11.5px var(--font-ui); background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.pb-pop-foot button:hover { background: var(--control-hover); }
+
 #palette h3 {
     margin: 12px 0 4px;
     font-size: 10.5px;

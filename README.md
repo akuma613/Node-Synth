@@ -140,6 +140,25 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 | Perfect angles | **Q** snaps to the nearest 45° (Shift+Q: 15°); hold **Shift** while drawing a tie to snap it; the right-click menu has horizontal / vertical / diagonal buttons and an exact-degrees field. A selected tie shows its angle. Snapping never reverses the wire order. |
 | Name, colour | Right-click the strap |
 
+## Saving projects (a folder on your computer)
+No cloud and no account. Like an Obsidian vault, you pick a folder once, and every project is a plain file in it.
+- **Choose projects folder** at the top of the palette. The site remembers the folder: only the browser's permission
+  handle is kept, in this browser's IndexedDB. On your next visit, one click (**Reconnect**) lets the site use it
+  again, and the last project reopens.
+- Each project is `<name>.nsynth`, readable JSON. You can back these files up, sync them with your own tools
+  (Dropbox, git, Syncthing…), or share them by hand.
+- An open project **autosaves** about a second after each change. The dot next to the name shows the state:
+  green means saved, yellow means unsaved.
+- **Ctrl/Cmd+S** saves; on an Untitled patch it asks for a name. **Ctrl/Cmd+O** (or ▾) lists the folder's projects,
+  with search, Save as, New project and Change folder. Click the project name to rename its file.
+- **Clear Workspace** / **New project** start a fresh Untitled patch and leave the open project's file untouched.
+- Folder access needs a Chromium browser (Chrome, Edge, Opera, Arc, Brave). In Firefox and Safari the bar offers
+  **Open file…** and **Download** instead.
+- File format v1: `{ format: 'node-synth', version: 1, savedAt, view, transport: { record }, nodes: [{ type, x, y,
+  ...state }], connections: [{ from: [nodeIndex, portKey], to: [nodeIndex, portKey], route: [tieIndex…] }],
+  ties: [{ x, y, angle, home, spacing, name, color, wires: [connectionIndex…] }] }`. Unknown node types are skipped
+  on load, and the app says which ones.
+
 ## Selecting, moving, wiring
 Click a node to select it; Shift/Ctrl/Cmd-click adds; Ctrl/Cmd+A selects all; drag to move the selection.
 Drag an unconnected node over a wire (it highlights) and drop it to insert the node: A → B becomes
@@ -168,6 +187,7 @@ The palette footer shows the build id so you can confirm which version a browser
 - `js/nodes/*.js`: node UIs (`kit.js` = `defineNode` + helpers); `js/nodeDefinitions.js`: palette order
 - `js/Node.js`, `js/nodeManager.js`, `js/connectionManager.js`, `js/zipTies.js`: patch editing
 - `js/uiBuilder.js`: sliders, selects, curve editor
+- `js/projects.js`: project files, folder access, autosave; `js/projectBar.js`: the palette's project bar
 
 ## Tests
 - `node tests/dsp/engine.test.mjs`: engine unit tests (aliasing, filter/EQ response vs analytic, feedback, envelope,
@@ -176,4 +196,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `projects_test` (uses the origin-private file system as the folder); `shot_engine . out [theme]` screenshots a demo patch.

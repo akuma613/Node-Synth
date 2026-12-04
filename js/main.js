@@ -19,6 +19,8 @@ import { NODE_CATEGORIES, CATEGORY_ORDER, categorySlug } from './config.js';
 import * as theme from './theme.js';
 import * as zipTies from './zipTies.js';
 import * as alignment from './alignment.js';
+import * as projects from './projects.js';
+import { initProjectBar } from './projectBar.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
 
@@ -32,7 +34,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, engineClient, nodeManager, connectionManager, workspaceManager, selectionManager,
-    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies, alignment,
+    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies, alignment, projects,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -42,6 +44,7 @@ function populatePalette() {
        return;
    }
    palette.innerHTML = '<h2>Nodes</h2>'; // Clear existing palette items
+   initProjectBar(palette); // project name, folder and save state (kept across rebuilds)
 
    const categories = {};
    const loadedNodeDefinitions = nodeDefinitionsModule.nodeDefinitions;
@@ -134,10 +137,10 @@ function populatePalette() {
 }
 
 function handleClearWorkspace() {
+    // Starts a fresh Untitled patch: an open project's file is left as it was (autosave won't empty it).
+    if (projects.wouldLoseWork() && !confirm('Discard the current untitled patch?')) return;
     animationEngine.stopAnimationLoop();
-    transport.reset();
-    zipTies.clearAll();
-    nodeManager.clearAllNodes();
+    projects.newProject();
     connectionManager.clearAllConnections();
     selectionManager.clearSelection();
     resetWorkspaceView();
@@ -200,6 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     transportBar.initTransportBar(workspaceContainer);
     animationEngine.startAnimationLoop();
+    await projects.init(); // remembered projects folder (+ reopen the last project if allowed)
     window.appModules.ready = true;
     console.log("Application initialized successfully.");
 });

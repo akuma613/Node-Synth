@@ -140,6 +140,26 @@ export function onConnectionRemoved(connId) {
     }
 }
 
+/** Ties as plain data; wires are referenced by index in the given connection list (project files). */
+export function exportTies(connList) {
+    const idx = new Map(connList.map((c, i) => [c.id, i]));
+    return [...ties.values()].map(t => ({ x: t.x, y: t.y, angle: t.angle, home: t.home ?? t.angle, spacing: t.spacing,
+        name: t.name || '', color: t.color, wires: t.wireIds.map(id => idx.get(id)).filter(i => i !== undefined) }));
+}
+/** Recreate ties saved by exportTies; connList are the new connections, in the saved order. Wire routes
+ *  (the order a wire passes through ties) come from each saved connection's `route` (tie indices). */
+export function importTies(saved, connList, routes) {
+    const made = (saved || []).map(d => {
+        const tie = { id: `tie-${nextTieId++}`, x: d.x, y: d.y, angle: d.angle, home: d.home ?? d.angle, spacing: d.spacing || DEFAULT_SPACING,
+            wireIds: (d.wires || []).map(i => connList[i]?.id).filter(Boolean), name: d.name || '', color: d.color || TIE_COLORS[0], el: null };
+        ties.set(tie.id, tie);
+        return tie;
+    });
+    connList.forEach((c, i) => { if (c) c.route = (routes[i] || []).map(k => made[k]?.id).filter(Boolean); });
+    made.forEach(t => { if (t.wireIds.length) refreshTie(t); else removeTie(t.id); });
+    connList.forEach(c => c && updateConnectionPath(c));
+}
+
 export function clearAll() {
     for (const id of [...ties.keys()]) removeTie(id);
 }

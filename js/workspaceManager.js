@@ -254,6 +254,10 @@ export function resetWorkspaceView() {
     updateAllConnectionPaths();
 }
 
+/** Set pan/zoom directly (project files restore the view). */
+export function setView(tx, ty, sc) {
+    if ([tx, ty, sc].every(Number.isFinite)) { translateX = tx; translateY = ty; scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, sc)); applyTransformAndGrid(); updateAllConnectionPaths(); }
+}
 export function getScale() { return scale; }
 export function getTranslateX() { return translateX; }
 export function getTranslateY() { return translateY; }
