@@ -27,6 +27,7 @@ export const nodeDefinitions = {
     beat_sequencer: control.beat_sequencer,
     random_value: control.random_value,
     sample_hold: control.sample_hold,
+    counter: control.counter,
     slew: control.slew,
     env_follower: control.env_follower,
     float_to_gate: control.float_to_gate,

@@ -430,6 +430,16 @@ K('float_to_gate', { ins: ['in', 'dur'], outs: ['out'], defaults: { dur: 0.1 },
 K('sample_hold', { ins: ['in', 'trig'], outs: ['out'], init: () => ({ v: 0, prev: 0 }),
     tick(st, i, o) { const g = hi(i[1]); if (g && !st.prev) st.v = i[0]; st.prev = g ? 1 : 0; o[0] = st.v; } });
 
+// Counter: counts rising edges of Gate. Reset (high) holds it at 0; Wrap > 0 counts 0..Wrap-1 and starts over.
+K('counter', { ins: ['gate', 'reset', 'wrap'], outs: ['out'], init: () => ({ n: 0, prev: 0 }),
+    tick(st, i, o) {
+        const g = hi(i[0]);
+        if (hi(i[1])) st.n = 0;
+        else if (g && !st.prev) { st.n++; const w = Math.round(i[2]); if (w > 0 && st.n >= w) st.n = 0; }
+        st.prev = g ? 1 : 0;
+        o[0] = st.n;
+    } });
+
 // Glide / slew: exponential lag with separate rise and fall times (portamento, smoothing).
 K('slew', { ins: ['in', 'rise', 'fall'], outs: ['out'], defaults: { rise: 0.1, fall: 0.1 }, init: () => ({ y: NaN }),
     tick(st, i, o, nd, c) {

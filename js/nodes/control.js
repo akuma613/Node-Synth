@@ -486,6 +486,18 @@ export const sample_hold = defineNode({
     display(node) { const r = node.internalElements.readout; if (r) r.textContent = `Held ${fmt(out(node, 'out'))}`; },
 });
 
+export const counter = defineNode({
+    title: 'Counter',
+    palette: 'Counter',
+    category: CAT,
+    description: 'Counts how many times Gate has gone high (each rising edge adds 1). Reset sets it back to 0 (and holds it there while high). Wrap > 0 counts 0 … Wrap−1 and starts over, for step sequencing; 0 counts forever.',
+    outputs: [{ key: 'out', name: 'Count', type: 'float' }],
+    params: [{ key: 'wrap', label: 'Wrap', min: 0, max: 1024, default: 0, precision: 0, step: 1 }],
+    inputs: [{ key: 'gate', name: 'Gate', type: 'boolean' }, { key: 'reset', name: 'Reset', type: 'boolean' }],
+    build(node, el) { node.internalElements.readout = makeReadout(el); node.internalElements.readout.classList.add('counter-readout'); },
+    display(node) { const r = node.internalElements.readout; if (r) r.textContent = String(Math.round(out(node, 'out') || 0)); },
+});
+
 export const slew = defineNode({
     title: 'Glide',
     palette: 'Glide / Slew',

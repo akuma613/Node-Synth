@@ -236,6 +236,16 @@ for (const mode of ['LP', 'HP', 'BP', 'NOTCH']) {
     const sh = make({ l: ['lfo', { freq: 3, wave: 'SAWTOOTH' }], c: ['lfo', { freq: 10, wave: 'SQUARE' }], s: ['sample_hold', {}] }, [['l', 'out', 's', 'in'], ['c', 'out', 's', 'trig']]);
     const z = run(sh, 16800, 's', 'out'); const distinct = new Set([...z].map((v) => v.toFixed(6))).size;
     ok(distinct === 4, `sample & hold: a new level on each clock edge (${distinct} levels in 0.35 s at 10 Hz)`);
+    const ct = make({ c: ['lfo', { freq: 10, wave: 'SQUARE' }], n: ['counter', {}] }, [['c', 'out', 'n', 'gate']]);
+    run(ct, 48000); const cnt = out(ct, 'n', 'out');
+    ok(cnt === 10, `counter: 10 Hz clock for 1 s counts 10 gates (${cnt})`);
+    ct.handle({ t: 'params', list: [['n', 'wrap', 4]] }); run(ct, 48000 * 0.35);
+    ok(out(ct, 'n', 'out') < 4, `counter: Wrap 4 keeps the count in 0..3 (${out(ct, 'n', 'out')})`);
+    const cr = make({ c: ['lfo', { freq: 10, wave: 'SQUARE' }], r: ['float_input', { value: 0 }], n: ['counter', {}] }, [['c', 'out', 'n', 'gate'], ['r', 'out', 'n', 'reset']]);
+    run(cr, 24000); cr.handle({ t: 'params', list: [['r', 'value', 1]] }); run(cr, 100);
+    ok(out(cr, 'n', 'out') === 0, 'counter: Reset sets it back to 0');
+    cr.handle({ t: 'params', list: [['r', 'value', 0]] }); run(cr, 4800 * 2 + 10);
+    ok(out(cr, 'n', 'out') >= 1 && out(cr, 'n', 'out') <= 3, `counter: counts again after Reset (${out(cr, 'n', 'out')})`);
     const sl = make({ v: ['float_input', { value: 0 }], s: ['slew', { rise: 0.1, fall: 0.1 }] }, [['v', 'out', 's', 'in']]);
     run(sl, 10); sl.handle({ t: 'params', list: [['v', 'value', 1]] }); const w = run(sl, 4800, 's', 'out');
     ok(w[2400] > 0.85 && w[2400] < 0.95 && w[4799] > 0.98, `glide reaches ~99% in the set time (${w[2400].toFixed(3)} at half, ${w[4799].toFixed(3)} at end)`);

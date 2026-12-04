@@ -1115,3 +1115,6 @@ body.pill-dragging { cursor: ew-resize !important; }
 .handle-label.flow-active::before { content: "▸ "; color: var(--cat-flow); }
 .count-row { justify-content: space-between !important; }
 .count-row .count-label { font-size: 11px; color: var(--text-dim); }
+
+/* Counter: the count, large */
+.node .counter-readout { font-size: 26px; font-weight: 600; text-align: center; padding: 6px 0 2px; font-variant-numeric: tabular-nums; }
