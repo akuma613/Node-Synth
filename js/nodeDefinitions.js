@@ -9,6 +9,7 @@ import * as math from './nodes/math.js';
 import * as effects from './nodes/effects.js';
 import * as mix from './nodes/mix.js';
 import * as flow from './nodes/flow.js';
+import * as vectors from './nodes/vectors.js';
 
 export const nodeDefinitions = {
     // Sources
@@ -36,6 +37,8 @@ export const nodeDefinitions = {
     gate: math.gate,
     latch: math.latch,
     switch: math.switch_,
+    float_to_vector: vectors.float_to_vector,
+    vector_split: vectors.vector_split,
     // Effects
     filter: effects.filter,
     eq3: effects.eq3,
@@ -51,6 +54,7 @@ export const nodeDefinitions = {
     panner: mix.panner,
     audio_out: mix.audio_out,
     output: mix.output,
+    vector_color: vectors.vector_color,
     graph_plotter: mix.graph_plotter,
     // Flow & Routing
     send: flow.send,

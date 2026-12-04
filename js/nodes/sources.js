@@ -229,9 +229,9 @@ export const keyboard_input = defineNode({
     title: 'Keyboard',
     palette: 'Keyboard (computer keys)',
     category: CAT,
-    description: 'Play with the computer keyboard: A S D F G H J K L ; \' are white keys, W E T Y U O P black keys, Z / X change octave. Freq follows the last key held; Gate is 1 while any key is held.',
+    description: 'Play with the computer keyboard: A S D F G H J K L ; \' are white keys, W E T Y U O P black keys, Z / X change octave. Keys is a vector with one item per key (18, from A upward): that key\'s frequency while held, else 0. Freq follows the last key held; Gate is 1 while any key is held.',
     width: 300,
-    outputs: [{ key: 'freq', name: 'Freq', type: 'float' }, { key: 'gate', name: 'Gate', type: 'boolean' }],
+    outputs: [{ key: 'keys', name: 'Keys (vector)', type: 'vector' }, { key: 'freq', name: 'Freq (last key)', type: 'float' }, { key: 'gate', name: 'Gate', type: 'boolean' }],
     params: [{ key: 'tonic', label: 'Tonic (A key)', unit: 'Hz', min: 20, max: 5000, default: 261.63, log: true, precision: 2 }],
     state: { held: [], octave: 0 },
     build(node, el) {

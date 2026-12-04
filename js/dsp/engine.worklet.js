@@ -21,6 +21,10 @@
 // Kernel interface (one entry in KERNELS per node type):
 //   ins:    input port keys (order = index into `i` in tick)
 //   outs:   output port keys (order = index into `o` in tick)
+//   vecIns: input keys that are vectors: nd.vi[j] is a view [length, v0, v1, ...] for input j (scalar wires
+//           arrive as 1-item vectors, several wires are summed lane by lane); i[j] holds the first item
+//   vecOuts: output keys that are vectors (listed last in outs): write nd.vo[k] (k = index in vecOuts) with
+//           vecWrite(view, values, n). A vector wired into a scalar input carries its first item.
 //   params: settings keys read from nd.p that change behaviour (changes invalidate the future)
 //   smooth: input keys whose unwired parameter value is smoothed (audio-rate parameters)
 //   defaults: fallback values for unwired inputs with no parameter value
@@ -33,6 +37,15 @@
 // ---------------------------------------------------------------------------------------------------
 
 const TAU = Math.PI * 2;
+/** Vector ports carry up to VEC_MAX floats: [length, v0, v1, ...] (a view of 1 + VEC_MAX numbers). */
+export const VEC_MAX = 32;
+/** Write n values (from arr) into vector view v; lanes past n are zeroed. */
+function vecWrite(v, arr, n) {
+    const prev = v[0] | 0;
+    for (let k = 0; k < n; k++) v[1 + k] = arr[k];
+    for (let k = n; k < prev; k++) v[1 + k] = 0;
+    v[0] = n;
+}
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const hi = (x) => x >= 0.5; // logic threshold
 export const dbToLin = (d) => Math.pow(10, d / 20);
@@ -214,7 +227,20 @@ K('input', { outs: ['out'], params: ['value'], init: () => ({}),
 K('float_input', { outs: ['out'], params: ['value'], init: () => ({}),
     tick(st, i, o, nd) { o[0] = +nd.p.value || 0; } });
 
-K('output', { ins: ['in'], outs: ['v'], init: () => ({}), tick(st, i, o) { o[0] = i[0]; } });
+K('output', { ins: ['in'], vecIns: ['in'], outs: ['v', 'vv'], vecOuts: ['vv'], init: () => ({}),
+    tick(st, i, o, nd) { o[0] = i[0]; const v = nd.vi[0]; vecWrite(nd.vo[0], v.subarray(1), v[0] | 0); } });
+
+// ---- Vectors ---------------------------------------------------------------------------------------
+K('float_to_vector', { ins: range('in', 16), outs: ['out'], vecOuts: ['out'], params: ['count'], init: () => ({}),
+    tick(st, i, o, nd) { vecWrite(nd.vo[0], i, clamp(nd.p.count | 0 || 3, 1, 16)); } });
+K('vector_split', { ins: ['in'], vecIns: ['in'], outs: ['len', ...range('out', VEC_MAX)], init: () => ({}),
+    tick(st, i, o, nd) {
+        const v = nd.vi[0], n = v[0] | 0;
+        o[0] = n;
+        for (let k = 0; k < VEC_MAX; k++) o[1 + k] = k < n ? v[1 + k] : 0;
+    } });
+K('vector_color', { ins: ['in'], vecIns: ['in'], outs: ['v'], vecOuts: ['v'], init: () => ({}),
+    tick(st, i, o, nd) { const v = nd.vi[0]; vecWrite(nd.vo[0], v.subarray(1), Math.min(4, v[0] | 0)); } });
 
 K('gate', { ins: ['a', 'b'], outs: ['out'], params: ['gateType'], init: () => ({}),
     tick(st, i, o, nd) {
@@ -498,10 +524,19 @@ K('loop_recorder', { ins: ['in', 'scrub', 'clipMin', 'clipMax', 'speed', 'rec', 
         return r;
     } });
 
-// Computer keyboard: nd.p.held = semitone offsets of held keys (last pressed wins).
-K('keyboard_input', { ins: ['tonic'], outs: ['freq', 'gate'], params: ['held'], defaults: { tonic: 261.63 },
-    init: () => ({ f: 0, top: -999, gap: 0 }),
+// Computer keyboard: nd.p.held = semitone offsets of held keys (last pressed wins). 'keys' is a vector with
+// one item per key (18, chromatic from the A key): 0, or that key's frequency while it is held.
+const KB_KEYS = 18;
+K('keyboard_input', { ins: ['tonic'], outs: ['freq', 'gate', 'keys'], vecOuts: ['keys'], params: ['held', 'octave'], defaults: { tonic: 261.63 },
+    prep(nd) { nd.c.ver = (nd.c.ver || 0) + 1; },
+    init: () => ({ f: 0, top: -999, gap: 0, kt: NaN, kv: -1, lanes: new Float64Array(KB_KEYS) }),
     tick(st, i, o, nd, c) {
+        if (st.kt !== i[0] || st.kv !== nd.c.ver) { // key vector: recompute only when tonic / held keys / octave change
+            st.kt = i[0]; st.kv = nd.c.ver;
+            const held = nd.p.held || [], oct = 12 * (nd.p.octave | 0), base = Math.round(freqToMidi(Math.max(1, i[0])));
+            for (let k = 0; k < KB_KEYS; k++) st.lanes[k] = held.includes(k + oct) ? midiToFreq(base + k + oct) : 0;
+        }
+        vecWrite(nd.vo[0], st.lanes, KB_KEYS);
         const held = nd.p.held || [];
         const top = held.length ? held[held.length - 1] : -999;
         if (top !== st.top) {
@@ -946,8 +981,18 @@ export class Engine {
             const oldP = nd.p;
             nd.p = d.p || {};
             if (reuse) for (const key of this.relevantKeys(k)) if (JSON.stringify(oldP[key]) !== JSON.stringify(nd.p[key])) { this.onRelevantParam(nd); break; }
-            nd.base = size; size += outs.length;
+            nd.base = size;
+            nd.vecOutMask = outs.map((key) => !!k.vecOuts?.includes(key));
+            nd.outOff = [];
+            let off = 0;
+            outs.forEach((key, j) => { nd.outOff[j] = off; off += nd.vecOutMask[j] ? 1 + VEC_MAX : 1; });
+            nd.nScalarOut = outs.length - (k.vecOuts?.length || 0);
+            nd.outSize = off;
+            size += off;
             nd.ins = ins;
+            nd.vecInMask = ins.map((key) => !!k.vecIns?.includes(key));
+            nd.vin = ins.map((_, j) => j).filter((j) => nd.vecInMask[j]);
+            nd.vi = ins.map((_, j) => (nd.vecInMask[j] ? new Float64Array(1 + VEC_MAX) : null));
             nd.inIndex = Object.fromEntries(ins.map((key, j) => [key, j]));
             nd.outIndex = Object.fromEntries(outs.map((key, j) => [key, j]));
             nd.i = new Float64Array(ins.length);
@@ -960,13 +1005,15 @@ export class Engine {
             nd.c = reuse ? nd.c : {};
             k.prep?.(nd, this.c);
             if (!reuse) nd.st = k.init(nd, this.c);
-            nd.oldOut = reuse ? nd.o : null;
+            nd.oldOut = reuse ? nd.oAll : null;
             next.set(d.id, nd);
         }
         const vals = new Float64Array(size);
         for (const nd of next.values()) {
-            nd.o = vals.subarray(nd.base, nd.base + (nd.k.outs || []).length);
-            if (nd.oldOut && nd.oldOut.length === nd.o.length) nd.o.set(nd.oldOut);
+            nd.oAll = vals.subarray(nd.base, nd.base + nd.outSize);
+            nd.o = vals.subarray(nd.base, nd.base + nd.nScalarOut);
+            nd.vo = (nd.k.vecOuts || []).map((key) => { const j = nd.outIndex[key], a = nd.base + nd.outOff[j]; return vals.subarray(a, a + 1 + VEC_MAX); });
+            if (nd.oldOut && nd.oldOut.length === nd.oAll.length) nd.oAll.set(nd.oldOut);
             nd.oldOut = null;
         }
         // wires -> per input source lists
@@ -978,14 +1025,20 @@ export class Engine {
             if (oi === undefined || ii === undefined) continue;
             const key = to.id;
             if (!srcLists.has(key)) srcLists.set(key, to.ins.map(() => []));
-            srcLists.get(key)[ii].push({ node: from, idx: from.base + oi });
+            srcLists.get(key)[ii].push({ node: from, idx: from.base + from.outOff[oi], vec: from.vecOutMask[oi] });
         }
         for (const nd of next.values()) {
             const lists = srcLists.get(nd.id) || nd.ins.map(() => []);
             nd.cnt = new Int32Array(lists.map((l) => l.length));
             nd.start = new Int32Array(lists.length);
             const flat = [];
-            lists.forEach((l, j) => { nd.start[j] = flat.length; for (const s of l) flat.push(s.idx); nd.conn[j] = l.length ? 1 : 0; });
+            nd.vsrc = lists.map((l, j) => (nd.vecInMask[j] ? l.map((x) => ({ idx: x.idx, vec: x.vec })) : null));
+            lists.forEach((l, j) => {
+                nd.conn[j] = l.length ? 1 : 0;
+                nd.start[j] = flat.length;
+                if (nd.vecInMask[j]) { nd.cnt[j] = 0; return; } // gathered lane by lane in tick
+                for (const x of l) flat.push(x.vec ? x.idx + 1 : x.idx); // a vector into a scalar input: its first item
+            });
             nd.src = new Int32Array(flat);
             nd.deps = lists.flat().map((s) => s.node);
         }
@@ -1003,7 +1056,8 @@ export class Engine {
         this.vals = vals;
         this.lv++;
         this.series = { n: [], data: [] };
-        this.post({ t: 'layout', lv: this.lv, size, nodes: Object.fromEntries([...next.values()].map((nd) => [nd.id, { base: nd.base, outs: nd.k.outs || [] }])) });
+        this.post({ t: 'layout', lv: this.lv, size, nodes: Object.fromEntries([...next.values()].map((nd) => [nd.id,
+            { base: nd.base, outs: nd.k.outs || [], idx: nd.outOff.map((o) => nd.base + o), vec: nd.vecOutMask }])) });
         if (structural) this.invalidate();
         if (!this.playing) {
             if (this.needRestore && this.pausePoint) this.restore(this.pausePoint);
@@ -1064,8 +1118,8 @@ export class Engine {
         let bytes = 64;
         for (const nd of this.nodes.values()) {
             const st = cloneSt(nd.st);
-            m.set(nd.id, { type: nd.type, st, pv: nd.pv.slice(), o: nd.o.slice() });
-            bytes += sizeOf(st) + nd.pv.byteLength + nd.o.byteLength + 64;
+            m.set(nd.id, { type: nd.type, st, pv: nd.pv.slice(), o: nd.oAll.slice() });
+            bytes += sizeOf(st) + nd.pv.byteLength + nd.oAll.byteLength + 64;
         }
         return { n: this.n, m, bytes };
     }
@@ -1075,11 +1129,11 @@ export class Engine {
             if (e && e.type === nd.type) {
                 nd.st = cloneSt(e.st);
                 if (e.pv.length === nd.pv.length) nd.pv.set(e.pv); else nd.pv.set(nd.pt);
-                if (e.o.length === nd.o.length) nd.o.set(e.o); else nd.o.fill(0);
+                if (e.o.length === nd.oAll.length) nd.oAll.set(e.o); else nd.oAll.fill(0);
             } else {
                 nd.st = nd.k.init(nd, this.c);
                 nd.pv.set(nd.pt);
-                nd.o.fill(0);
+                nd.oAll.fill(0);
             }
         }
         this.n = snap.n;
@@ -1099,6 +1153,19 @@ export class Engine {
                     else inp[j] = nd.pt[j];
                 } else if (k === 1) inp[j] = vals[nd.src[nd.start[j]]];
                 else { let s = 0; const a = nd.start[j]; for (let r = 0; r < k; r++) s += vals[nd.src[a + r]]; inp[j] = s; }
+            }
+            for (let q2 = 0; q2 < nd.vin.length; q2++) { // vector inputs: sum the wires lane by lane
+                const j = nd.vin[q2], acc = nd.vi[j], srcs = nd.vsrc[j];
+                const prev = acc[0] | 0;
+                for (let r = 1; r <= prev; r++) acc[r] = 0;
+                let L = 0;
+                for (let w = 0; w < srcs.length; w++) {
+                    const sx = srcs[w];
+                    if (sx.vec) { const n = vals[sx.idx] | 0; for (let r = 0; r < n; r++) acc[1 + r] += vals[sx.idx + 1 + r]; if (n > L) L = n; }
+                    else { acc[1] += vals[sx.idx]; if (L < 1) L = 1; }
+                }
+                acc[0] = L;
+                inp[j] = L ? acc[1] : (srcs.length ? 0 : inp[j]);
             }
             nd.k.tick(nd.st, inp, nd.o, nd, c);
             const o = nd.o;
@@ -1199,7 +1266,7 @@ export class Engine {
         this.c.seed++;
         this.fade = 0;
         this.liveN = 0; this.liveDirty = false;
-        for (const nd of this.nodes.values()) { nd.st = nd.k.init(nd, this.c); nd.pv.set(nd.pt); nd.o.fill(0); }
+        for (const nd of this.nodes.values()) { nd.st = nd.k.init(nd, this.c); nd.pv.set(nd.pt); nd.oAll.fill(0); }
         this.series = { n: [], data: [] };
         this.pausePoint = this.capture();
         this.needRestore = false;

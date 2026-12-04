@@ -9,6 +9,7 @@
    ========================================================================== */
 
 /* ---------- 1. Themes ---------------------------------------------------- */
+:root { --type-vector: var(--c-orange); } /* every theme: vectors use its orange */
 :root, :root[data-theme="monokai"] {
     color-scheme: dark;
     --bg: #272822;            /* workspace */
@@ -270,9 +271,11 @@ body.no-select, body.no-select * { user-select: none !important; }
 #connections-svg path.connection-float { stroke: var(--type-float); }
 #connections-svg path.connection-generic { stroke: var(--type-generic); }
 #connections-svg path.connection-signal { stroke: var(--type-signal); }
+#connections-svg path.connection-vector { stroke: var(--type-vector); stroke-width: 5px; stroke-dasharray: none; opacity: 0.9; }
 #connections-svg path.connection-true { stroke: var(--state-true) !important; }
 #connections-svg path.connection-false { stroke: var(--state-false) !important; }
 #connections-svg path.connection-hover { stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--text-dim)); }
+#connections-svg path.connection-vector.connection-hover { stroke-width: 7; }
 #connections-svg path.connection-selected {
     stroke: var(--accent) !important;
     stroke-width: 4.5;
@@ -598,6 +601,7 @@ body.pill-dragging { cursor: ew-resize !important; }
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
 }
+.node-value.vector { font-size: 12px; white-space: normal; word-break: break-word; padding: 6px; }
 .float-input-display { font: 11px var(--font-mono); text-align: center; min-height: 1em; color: var(--type-signal); pointer-events: none; }
 
 /* Wired slider: shows the value arriving on its wire (its own value applies when unwired) */
@@ -674,6 +678,8 @@ body.pill-dragging { cursor: ew-resize !important; }
 .handle.float { background-color: var(--type-float); }
 .handle.generic { background-color: var(--type-generic); }
 .handle.signal { background-color: var(--type-signal); }
+/* Vector ports (a list of floats in one wire): a rounded square, and a wide double-line wire */
+.handle.vector { background-color: var(--type-vector); border-radius: 3px; }
 .handle.boolean.handle-state-true { background-color: var(--state-true) !important; }
 .handle.boolean.handle-state-false { background-color: var(--state-false) !important; }
 
@@ -850,6 +856,38 @@ body.pill-dragging { cursor: ew-resize !important; }
         linear-gradient(135deg, transparent 0 55%, var(--text-dim) 55% 62%, transparent 62% 72%, var(--text-dim) 72% 79%, transparent 79%);
 }
 .node-resize-grip:hover { opacity: 1; }
+
+/* Vector → Colour: just a big swatch; the mode menu and values fade in on hover */
+.node.color-node { max-width: none; min-width: 120px; }
+.node.color-node .node-main-content { padding: 8px 0; gap: 0; }
+.node.color-node .node-title { padding-top: 5px; padding-bottom: 5px; font-size: 10px; }
+.color-swatch {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
+    transition: background-color 0.05s linear;
+}
+.color-swatch.empty {
+    background-color: var(--bg-deep);
+    background-image: linear-gradient(45deg, var(--surface) 25%, transparent 25%, transparent 75%, var(--surface) 75%),
+                      linear-gradient(45deg, var(--surface) 25%, transparent 25%, transparent 75%, var(--surface) 75%);
+    background-size: 16px 16px; background-position: 0 0, 8px 8px;
+}
+.color-swatch > .handle.color-in {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    left: calc(-1 * var(--node-padding-horizontal) - (var(--handle-size) / 2) - 1px);
+}
+.color-overlay {
+    position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; align-items: center; gap: 6px;
+    padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px);
+    opacity: 0; transition: opacity 0.15s ease; pointer-events: none;
+}
+.node.color-node:hover .color-overlay, .color-swatch.empty .color-overlay { opacity: 1; pointer-events: auto; }
+.node-specific-content .color-overlay select.color-mode {
+    width: auto; min-width: 0; height: 20px; padding: 0 4px; font-size: 10px; flex-shrink: 0;
+    background: transparent; border: none; color: #fff; text-align-last: left;
+}
+.node-specific-content .color-overlay select.color-mode option { color: var(--text); background: var(--surface); }
+.color-value { flex: 1; text-align: right; font: 600 10px var(--font-mono); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Zip ties: straps that bundle wires (see js/zipTies.js) */
 #workspace-container.zip-mode, #workspace-container.zip-mode * { cursor: crosshair !important; }

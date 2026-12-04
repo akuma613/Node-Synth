@@ -32,14 +32,21 @@ arriving on the wire (dashed outline).
 Port colours are hints only: purple = audio, yellow = control, blue = gate/trigger (high when ≥ 0.5),
 grey = anything.
 
+**Vectors** (orange square ports, thick wires) carry a list of up to 32 floats in one wire. A plain wire into a
+vector input arrives as a 1-item vector; several vector wires into one input are summed item by item; a vector
+into an ordinary input carries its first item. Float → Vector packs values, Vector → Float unpacks them (its
+outputs follow the incoming length), the Keyboard's **Keys** output has one item per key (its frequency while
+held, else 0), Vector → Colour shows three items as a colour (RGB / RGB 255 / HSL / HSV / OKLCH), and the
+Value Display lists a vector's items.
+
 ## Nodes
 | Group | Nodes |
 |---|---|
 | Sources | Oscillator (PolyBLEP saw/square + pulse width, PolyBLAMP triangle, sine; FM, sync), Noise (white/pink/brown), Harmonic Synth (16-partial additive, drawn with a curve), LFO (6 shapes, 0..1 and ±1 outputs, up to audio rate), Keyboard (computer keys, Z/X octave), Number / Note, Toggle / Button |
 | Control & Time | Envelope (ADSR, gate/trigger modes, exponential/linear/smooth curves, click-free retrigger), Beat Sequencer, Random Walk, Sample & Hold, Glide / Slew, Envelope Follower, Change → Gate, Loop Recorder (full-rate, 60 s) |
-| Math & Logic | Math (incl. MUL as ring-mod/VCA, comparisons), Map Range, Quantize (step or musical scale), Piano Key → Freq, Logic Gate, Latch, Switch |
+| Math & Logic | Math (incl. MUL as ring-mod/VCA, comparisons), Map Range, Quantize (step or musical scale), Piano Key → Freq, Logic Gate, Latch, Switch, Float → Vector, Vector → Float |
 | Effects | Filter (zero-delay-feedback state-variable: LP/HP/BP/notch, resonance, drive), 3-band EQ (RBJ biquads), Delay (stereo, ping-pong, damping, tape-style time changes), Reverb (Dattorro plate), Chorus / Flanger, Distortion (anti-aliased tanh / hard clip / wavefolder / tube), Compressor (soft knee, sidechain, GR output), Bitcrusher |
-| Mix & Output | VCA, Mixer (4 ch), Panner (equal power), Audio Out (stereo, scope, spectrum, meter), Value Display, Graph Plotter |
+| Mix & Output | VCA, Mixer (4 ch), Panner (equal power), Audio Out (stereo, scope, spectrum, meter), Value Display, Vector → Colour, Graph Plotter |
 | Flow & Routing | Send / Receive (wireless, audio too), Selector (N → 1), Router (1 → N) |
 
 Stereo effects take **In L** and optional **In R** (R follows L when unwired) and give **Out L / Out R**.
@@ -58,6 +65,9 @@ K('my_gain', {
     tick(st, i, o, nd, c) { o[0] = i[0] * i[1]; },   // one sample: inputs i[], outputs o[]
 });
 ```
+
+For vector ports list keys in `vecIns` / `vecOuts` (vector outputs last in `outs`): read `nd.vi[j]` and write
+`vecWrite(nd.vo[k], values, n)`; views are `[length, v0, v1, ...]`.
 
 Use `rnd(st)` (seeded per node and per run) instead of `Math.random()` so runs replay identically.
 `nd.p` holds the node's settings (selects, toggles); list the ones that matter in `params`. The UI, with
@@ -152,4 +162,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`; `shot_engine . out [theme]` screenshots a demo patch.

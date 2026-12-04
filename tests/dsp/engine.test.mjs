@@ -239,6 +239,43 @@ for (const mode of ['LP', 'HP', 'BP', 'NOTCH']) {
     ok(w[2400] > 0.85 && w[2400] < 0.95 && w[4799] > 0.98, `glide reaches ~99% in the set time (${w[2400].toFixed(3)} at half, ${w[4799].toFixed(3)} at end)`);
 }
 
+// ---- Vectors ---------------------------------------------------------------------------------------
+{
+    const vec = (e, id, key) => { const nd = e.nodes.get(id), v = nd.vo[nd.k.vecOuts.indexOf(key)]; return Array.from(v.subarray(1, 1 + (v[0] | 0))); };
+    const e = make({ a: ['float_input', { value: 0.2 }], b: ['float_input', { value: 0.5 }], c: ['float_input', { value: 0.9 }],
+        fv: ['float_to_vector', { count: 3 }], sp: ['vector_split', {}], d: ['output', {}], osc: ['oscillator', {}] },
+        [['a', 'out', 'fv', 'in0'], ['b', 'out', 'fv', 'in1'], ['c', 'out', 'fv', 'in2'], ['fv', 'out', 'sp', 'in'], ['fv', 'out', 'd', 'in'], ['fv', 'out', 'osc', 'freq']]);
+    run(e, 3);
+    ok(JSON.stringify(vec(e, 'fv', 'out')) === JSON.stringify([0.2, 0.5, 0.9]), `float → vector packs its inputs (${vec(e, 'fv', 'out')})`);
+    ok(out(e, 'sp', 'len') === 3 && out(e, 'sp', 'out0') === 0.2 && out(e, 'sp', 'out2') === 0.9 && out(e, 'sp', 'out3') === 0, 'vector → float unpacks items and length');
+    ok(JSON.stringify(vec(e, 'd', 'vv')) === '[0.2,0.5,0.9]' && out(e, 'd', 'v') === 0.2, 'value display receives the whole vector');
+    ok(e.nodes.get('osc').i[0] === 0.2, 'a vector into a scalar input carries its first item');
+    e.handle({ t: 'params', list: [['fv', 'count', 2]] }); run(e, 2);
+    ok(out(e, 'sp', 'len') === 2 && out(e, 'sp', 'out2') === 0, 'shrinking the vector clears the dropped items');
+    // two vectors into one vector input are summed lane by lane; a scalar wire is a 1-item vector
+    const s2 = make({ a: ['float_input', { value: 1 }], b: ['float_input', { value: 2 }], f1: ['float_to_vector', { count: 2 }], f2: ['float_to_vector', { count: 3 }], sp: ['vector_split', {}], sp2: ['vector_split', {}] },
+        [['a', 'out', 'f1', 'in0'], ['b', 'out', 'f1', 'in1'], ['b', 'out', 'f2', 'in0'], ['a', 'out', 'f2', 'in2'], ['f1', 'out', 'sp', 'in'], ['f2', 'out', 'sp', 'in'], ['a', 'out', 'sp2', 'in']]);
+    run(s2, 3);
+    ok(out(s2, 'sp', 'len') === 3 && out(s2, 'sp', 'out0') === 3 && out(s2, 'sp', 'out1') === 2 && out(s2, 'sp', 'out2') === 1, 'vector wires sum lane by lane (length = longest)');
+    ok(out(s2, 'sp2', 'len') === 1 && out(s2, 'sp2', 'out0') === 1, 'a scalar into a vector input is a 1-item vector');
+    // keyboard key vector
+    const kb = make({ kb: ['keyboard_input', { tonic: 261.63, held: [], octave: 0 }] }, []);
+    run(kb, 2); let kv = vec(kb, 'kb', 'keys');
+    ok(kv.length === 18 && kv.every((x) => x === 0), 'keyboard key vector: 18 items, all 0 with no keys');
+    kb.handle({ t: 'params', list: [['kb', 'held', [0, 9]]] }); run(kb, 2); kv = vec(kb, 'kb', 'keys');
+    ok(Math.abs(kv[0] - 261.6256) < 1e-3 && Math.abs(kv[9] - 440) < 1e-9 && kv.filter((x) => x).length === 2, 'keyboard key vector: held keys carry their frequency');
+    kb.handle({ t: 'params', list: [['kb', 'octave', 1], ['kb', 'held', [12]]] }); run(kb, 2); kv = vec(kb, 'kb', 'keys');
+    ok(Math.abs(kv[0] - 523.2511) < 1e-3, 'keyboard key vector follows the octave');
+    // vectors survive seek (snapshotted) and feedback through a vector loop works
+    const fb = make({ one: ['float_input', { value: 1 }], fv: ['float_to_vector', { count: 1 }], sp: ['vector_split', {}], add: ['math_op', { operation: 'ADD' }] },
+        [['one', 'out', 'add', 'a'], ['sp', 'out0', 'add', 'b'], ['add', 'out', 'fv', 'in0'], ['fv', 'out', 'sp', 'in']]);
+    const ys = run(fb, 4800, 'add', 'out');
+    ok(ys[4799] > 1000 && Number.isInteger(ys[4799]), `feedback through vectors works (${ys[4799]})`);
+    fb.handle({ t: 'transport', cmd: 'pause' }); while (fb.playing) fb.render(null, null, 128);
+    fb.handle({ t: 'transport', cmd: 'seek', v: 0.05 });
+    near(out(fb, 'sp', 'len'), 1, 0, 'vector outputs restored on seek');
+}
+
 // ---- Transport: deterministic replay via snapshots + seek ----------------------------------------
 {
     const build = () => make({ r: ['random_value', { tempo: 600, interp: 'LINEAR' }], n: ['noise', {}], f: ['filter', { cutoff: 800 }] }, [['n', 'out', 'f', 'in']]);

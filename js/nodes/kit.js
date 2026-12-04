@@ -18,12 +18,12 @@
 //
 // Sliders show the value arriving on their wire when the input is connected ("driven"); the slider's own
 // value is used when it isn't. Every port carries the same kind of value — type only picks the colour:
-// 'signal' (audio), 'float' (control), 'boolean' (gate/trigger), 'generic'.
+// 'signal' (audio), 'float' (control), 'boolean' (gate/trigger), 'vector' (a list of floats), 'generic'.
 import { createParamPillRow, createPillSlider, createSelect, createControlRow, createButton } from '../uiBuilder.js';
-import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC } from '../config.js';
+import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC, DATA_TYPE_VECTOR } from '../config.js';
 import * as engine from '../engineClient.js';
 
-const TYPES = { signal: DATA_TYPE_SIGNAL, float: DATA_TYPE_FLOAT, boolean: DATA_TYPE_BOOLEAN, generic: DATA_TYPE_GENERIC };
+const TYPES = { signal: DATA_TYPE_SIGNAL, float: DATA_TYPE_FLOAT, boolean: DATA_TYPE_BOOLEAN, generic: DATA_TYPE_GENERIC, vector: DATA_TYPE_VECTOR };
 const dt = (t) => TYPES[t] || t || DATA_TYPE_FLOAT;
 
 export function defineNode(spec) {

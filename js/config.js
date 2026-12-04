@@ -2,6 +2,7 @@ export const DATA_TYPE_BOOLEAN = 'boolean';
 export const DATA_TYPE_FLOAT = 'float';
 export const DATA_TYPE_SIGNAL = 'signal';
 export const DATA_TYPE_GENERIC = 'generic';
+export const DATA_TYPE_VECTOR = 'vector'; // a list of floats (up to 32) in one wire
 
 export const MAX_FLOAT_VALUE = 1e12;
 export const MIN_FLOAT_VALUE = -1e12;
@@ -29,6 +30,7 @@ export const MAX_SCALE = 3.0;
 // object is updated IN PLACE by refreshThemeColors(), so code that reads MONOKAI.X at draw time
 // always gets the current theme.
 const THEME_TOKENS = {
+   VECTOR: ['--type-vector', '#fd971f'],
    BG: ['--bg-deep', '#1e1f1a'],          // canvas/graph backgrounds; also text on coloured badges
    FG: ['--text', '#f8f8f2'],
    COMMENT: ['--text-dim', '#a59f85'],     // dim lines, ticks, secondary text

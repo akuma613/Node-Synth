@@ -11,7 +11,7 @@ def check(name, ok, detail=''):
 
 TOKENS = ['--bg', '--bg-deep', '--surface', '--surface-raised', '--control', '--control-hover', '--border', '--text', '--text-dim',
           '--accent', '--on-accent', '--grid-dot', '--c-green', '--c-red', '--c-blue', '--c-purple', '--c-orange', '--c-yellow',
-          '--type-bool', '--type-float', '--type-signal', '--type-generic', '--state-true', '--state-false',
+          '--type-bool', '--type-float', '--type-signal', '--type-generic', '--type-vector', '--state-true', '--state-false',
           '--cat-source', '--cat-control', '--cat-math', '--cat-effect', '--cat-mix', '--cat-flow',
           '--key-white', '--key-black', '--key-label-white', '--key-label-black']
 with open_app(sys.argv[1]) as (pg, logs):

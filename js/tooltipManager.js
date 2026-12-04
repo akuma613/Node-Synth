@@ -13,7 +13,10 @@ export function showTooltip(handle, x, y) {
     const handleName = (handle.element.dataset && handle.element.dataset.name) ? handle.element.dataset.name : handle.dataType;
     const handleValue = handle.value;
 
-    if (handleValue !== undefined) {
+    if (Array.isArray(handleValue)) {
+        const items = handleValue.map(v => parseFloat(v.toPrecision(4)));
+        valueText = `[${items.slice(0, 12).join(', ')}${items.length > 12 ? ', …' : ''}] (${items.length})`;
+    } else if (handleValue !== undefined) {
         if ((handle.dataType === DATA_TYPE_FLOAT || handle.dataType === DATA_TYPE_SIGNAL) && typeof handleValue === 'number') {
             valueText = parseFloat(handleValue.toPrecision(4)).toString();
         } else if (handle.dataType === DATA_TYPE_BOOLEAN || (handle.dataType === DATA_TYPE_GENERIC && (typeof handleValue === 'boolean' || handleValue === 0 || handleValue === 1 ))) { // Correct check for generic boolean

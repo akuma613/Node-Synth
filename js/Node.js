@@ -1,5 +1,5 @@
 // js/Node.js
-import { DATA_TYPE_BOOLEAN, DATA_TYPE_GENERIC, categorySlug } from './config.js';
+import { DATA_TYPE_BOOLEAN, DATA_TYPE_GENERIC, DATA_TYPE_VECTOR, categorySlug } from './config.js';
 import * as engine from './engineClient.js';
 
 
@@ -306,8 +306,14 @@ export class Node {
    updateDisplay() {
        if (this.definition.updateDisplay) this.definition.updateDisplay(this);
        // Handle values (tooltips) and gate-style colouring of boolean handles.
-       this.outputs.forEach(h => { h.value = engine.getOutput(this.id, h.key); this.updateHandleBooleanStyle(h); });
-       this.inputs.forEach(h => { h.value = engine.getInputValue(this, h); this.updateHandleBooleanStyle(h); });
+       this.outputs.forEach(h => {
+           h.value = h.dataType === DATA_TYPE_VECTOR ? engine.getVector(this.id, h.key) : engine.getOutput(this.id, h.key);
+           this.updateHandleBooleanStyle(h);
+       });
+       this.inputs.forEach(h => {
+           h.value = h.dataType === DATA_TYPE_VECTOR ? engine.getInputVector(this, h) : engine.getInputValue(this, h);
+           this.updateHandleBooleanStyle(h);
+       });
    }
 
    updateHandleBooleanStyle(handle) {

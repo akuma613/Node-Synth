@@ -138,7 +138,7 @@ export const output = defineNode({
     title: 'Value',
     palette: 'Value Display',
     category: CAT,
-    description: 'Shows the value arriving at its input (gate inputs show 1 / 0 in colour).',
+    description: 'Shows the value arriving at its input (gate inputs show 1 / 0 in colour, vectors show their items).',
     inputs: [{ key: 'in', name: 'In', type: 'generic' }],
     build(node, el) { node.internalElements.value = makeReadout(el, 'node-value'); },
     display(node) {
@@ -146,6 +146,12 @@ export const output = defineNode({
         if (!d) return;
         const h = node.inputs[0];
         if (!h || !engine.isInputWired(h)) { d.textContent = '—'; d.style.color = MONOKAI.TEXT_DIM; return; }
+        const vec = engine.getVector(node.id, 'vv');
+        if (vec && vec.length > 1) { // a vector: show its items
+            d.textContent = `[${vec.slice(0, 8).map((x) => fmt(x, 3)).join(', ')}${vec.length > 8 ? ', …' : ''}]`;
+            d.style.color = MONOKAI.VECTOR; d.classList.add('vector'); return;
+        }
+        d.classList.remove('vector');
         const v = out(node, 'v');
         const conn = window.appModules?.connectionManager?.connections.find((c) => c.toHandle === h.id);
         const src = conn && window.appModules?.nodeManager?.getNodeById(conn.fromNode)?.outputs.find((x) => x.id === conn.fromHandle);

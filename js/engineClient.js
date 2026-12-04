@@ -145,19 +145,53 @@ export function onTelemetry(fn) { telListeners.add(fn); return () => telListener
 export function takeFrameTelemetry() { const t = frameTels; frameTels = []; return t; }
 export function getLatest() { return latest; }
 
-/** Index of an output in a telemetry `vals` array, or -1. */
+/** Index of an output in a telemetry `vals` array, or -1. For a vector output: its first item. */
 export function outIndex(nodeId, key, lay = latest?.layout || layout) {
     const L = lay.nodes?.[nodeId];
     if (!L) return -1;
     const j = L.outs.indexOf(key);
-    return j < 0 ? -1 : L.base + j;
+    if (j < 0) return -1;
+    const at = L.idx ? L.idx[j] : L.base + j;
+    return L.vec?.[j] ? at + 1 : at;
+}
+function vecIndex(nodeId, key, lay = latest?.layout || layout) { // index of a vector output's length slot, or -1
+    const L = lay.nodes?.[nodeId];
+    const j = L ? L.outs.indexOf(key) : -1;
+    return j >= 0 && L.vec?.[j] ? L.idx[j] : -1;
 }
 
-/** Current value of a node output (by port key), or undefined before the engine has reported. */
+/** Current value of a node output (by port key; a vector gives its first item), or undefined before the engine has reported. */
 export function getOutput(nodeId, key) {
     if (!latest) return undefined;
     const idx = outIndex(nodeId, key);
-    return idx < 0 ? undefined : latest.vals[idx];
+    if (idx < 0) return undefined;
+    const vi = vecIndex(nodeId, key);
+    return vi >= 0 && !(latest.vals[vi] > 0) ? 0 : latest.vals[idx];
+}
+
+/** Current items of a vector output (array), a 1-item array for a scalar output, or undefined. */
+export function getVector(nodeId, key) {
+    if (!latest) return undefined;
+    const vi = vecIndex(nodeId, key);
+    if (vi >= 0) { const n = latest.vals[vi] | 0; return Array.from(latest.vals.subarray(vi + 1, vi + 1 + n)); }
+    const v = getOutput(nodeId, key);
+    return v === undefined ? undefined : [v];
+}
+
+/** Items arriving at a vector input (wires summed lane by lane; a scalar wire = 1 item), or undefined if unwired. */
+export function getInputVector(node, handle) {
+    let acc, any = false;
+    for (const c of deps.connections()) {
+        if (c.toHandle !== handle.id) continue;
+        const from = deps.nodes().find((n) => n.id === c.fromNode);
+        const fh = from?.outputs.find((h) => h.id === c.fromHandle);
+        const v = fh ? getVector(from.id, portKey(fh)) : undefined;
+        if (!v) continue;
+        acc = acc || [];
+        v.forEach((x, k) => { acc[k] = (acc[k] || 0) + x; });
+        any = true;
+    }
+    return any ? acc : undefined;
 }
 
 /** Value arriving at an input handle (sum of its wires), or undefined if unwired. */
