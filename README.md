@@ -129,6 +129,7 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 | Move | Drag the strap; ties also travel with a dragged selection containing both ends of their wires |
 | Select | Click; Shift/Ctrl/Cmd-click toggles; Escape deselects |
 | Rotate / spacing | **R** / Shift+R rotates to the next exact 15° (Alt: 5°); **S** / Shift+S widens / narrows |
+| Align | Dragged straps snap to nodes and other straps (Alt: free); with 2+ ties selected the align bar aligns / spaces them like nodes (same shortcuts) |
 | Perfect angles | **Q** snaps to the nearest 45° (Shift+Q: 15°); hold **Shift** while drawing a tie to snap it; the right-click menu has horizontal / vertical / diagonal buttons and an exact-degrees field. A selected tie shows its angle. Snapping never reverses the wire order. |
 | Name, colour | Right-click the strap |
 

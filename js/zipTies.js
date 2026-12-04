@@ -3,7 +3,8 @@
 //
 //   Hold Z and drag across 2+ wires     -> creates a tie where you drew; the wires pass through it in order
 //   Hold Z and drag across a strap      -> removes that tie (the wires go direct again)
-//   Drag a strap                        -> moves it (and any other selected ties)
+//   Drag a strap                        -> moves it (and any other selected ties); snaps to nodes/ties (Alt: free)
+//   2+ ties selected                    -> the align bar aligns / spaces them, like nodes (js/alignment.js)
 //   Click / Shift- or Ctrl-click        -> select / toggle; Escape deselects
 //   R / Shift+R                         -> rotate selected ties to the next / previous 15° (Alt: 5°)
 //   Q / Shift+Q                         -> snap selected ties to the nearest 45° / 15°
@@ -149,6 +150,14 @@ export function deleteSelectedTies() {
     return true;
 }
 export function hasSelection() { return selected.size > 0; }
+export function getSelectedTieIds() { return [...selected].filter(id => ties.has(id)); }
+/** Bounding box of a tie's strap in workspace coords { x0, y0, x1, y1 } (its centre is the tie centre). */
+export function tieRect(tie) {
+    const a = axisOf(tie), half = ((tie.wireIds.length - 1) / 2) * tie.spacing + STRAP_PAD;
+    const xs = [tie.x - a.x * half, tie.x + a.x * half], ys = [tie.y - a.y * half, tie.y + a.y * half];
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+export function moveTieBy(id, dx, dy) { const t = ties.get(id); if (t) { t.x += dx; t.y += dy; refreshTie(t); } }
 export function clearTieSelection() {
     if (!selected.size) return;
     const ids = [...selected]; selected.clear();
@@ -272,17 +281,21 @@ function bindTieEvents(tie) {
         select(tie.id, toggle);
         if (toggle && !selected.has(tie.id)) return;
         const move = beginMove([...selected]);
+        const snap = window.appModules?.alignment?.beginTieDragSnap([...selected]);
         const sx = e.clientX, sy = e.clientY;
         let moved = false;
         document.body.classList.add('no-select');
         const onMove = (ev) => {
             const dx = (ev.clientX - sx) / getScale(), dy = (ev.clientY - sy) / getScale();
             if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
-            moved = true; move(dx, dy);
+            moved = true;
+            const sn = snap ? window.appModules.alignment.snapDrag(snap, dx, dy, ev.altKey) : { dx, dy }; // align to nodes / other ties (Alt: free)
+            move(sn.dx, sn.dy);
         };
         const onUp = () => {
             document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
             document.body.classList.remove('no-select');
+            window.appModules?.alignment?.endDragSnap();
             if (!moved && wasSelected && !toggle && selected.size > 1) { selected.clear(); selected.add(tie.id); ties.forEach(renderTie); }
         };
         document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);

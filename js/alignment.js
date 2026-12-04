@@ -2,13 +2,16 @@
 //
 //   * Snap guides: while dragging nodes, the selection's edges and centre snap to the edges and centres
 //     of other nodes nearby, and a guide line shows what it lined up with. Hold Alt to drag freely.
-//   * Align / distribute: with 2+ nodes selected, a toolbar at the top of the workspace aligns their
-//     left / centre / right / top / middle / bottom, or spaces them evenly (equal gaps). Shortcuts:
-//     Alt+Shift+←/→/↑/↓ align edges, Alt+Shift+H / V distribute horizontally / vertically.
+//   * Align / distribute: with 2+ nodes (or 2+ zip ties) selected, a toolbar at the top of the workspace
+//     aligns their left / centre / right / top / middle / bottom, or spaces them evenly (equal gaps).
+//     Shortcuts: Alt+Shift+←/→/↑/↓ align edges, Alt+Shift+H / V distribute horizontally / vertically.
+// Zip ties take part as boxes around their straps: dragged ties snap to nodes and other ties, dragged
+// nodes snap to ties too.
 import { getAllNodes, updateMovedNode } from './nodeManager.js';
 import { workspace, workspaceContainer } from './main.js';
 import { getScale } from './workspaceManager.js';
 import { notifyUserEdit } from './editEvents.js';
+import * as zipTies from './zipTies.js';
 
 const SNAP_PX = 7; // screen pixels
 
@@ -39,11 +42,22 @@ function drawGuide(vertical, pos, from, to) {
     guideEls.push(g);
 }
 
-/** Call when a node drag starts: remembers the dragged group's box and the other nodes' boxes. */
+const unionOf = (rects) => rects.reduce((r, q) => ({ x0: Math.min(r.x0, q.x0), y0: Math.min(r.y0, q.y0), x1: Math.max(r.x1, q.x1), y1: Math.max(r.y1, q.y1) }),
+    { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+const tieRects = (exclude) => [...zipTies.ties.values()].filter((t) => !exclude.has(t.id)).map(zipTies.tieRect);
+
+/** Call when a node drag starts: remembers the dragged group's box and the boxes of other nodes and ties. */
 export function beginDragSnap(nodeIds) {
     const set = new Set(nodeIds);
     const all = getAllNodes();
-    return { start: unionRect(all.filter((n) => set.has(n.id))), others: all.filter((n) => !set.has(n.id) && !n._removed).map(rectOf) };
+    const moving = new Set(zipTies.tiesFullyWithin(nodeIds)); // ties that travel with the nodes
+    return { start: unionRect(all.filter((n) => set.has(n.id))), others: [...all.filter((n) => !set.has(n.id) && !n._removed).map(rectOf), ...tieRects(moving)] };
+}
+/** Same for dragging zip ties: they snap to nodes and to the other ties. */
+export function beginTieDragSnap(tieIds) {
+    const set = new Set(tieIds);
+    return { start: unionOf(tieIds.map((id) => zipTies.ties.get(id)).filter(Boolean).map(zipTies.tieRect)),
+             others: [...getAllNodes().filter((n) => !n._removed).map(rectOf), ...tieRects(set)] };
 }
 
 /** Adjust a drag delta so the group snaps to nearby nodes; draws guide lines. Returns { dx, dy }. */
@@ -86,30 +100,43 @@ function moveTo(n, x, y) {
     updateMovedNode(n.id, Math.round(Math.max(0, Math.min(maxX, x))), Math.round(Math.max(0, Math.min(maxY, y))));
 }
 
+// An alignable item: its box, and how to move it by (dx, dy).
+const nodeItem = (n) => ({ rect: () => rectOf(n), moveBy: (dx, dy) => moveTo(n, n.x + dx, n.y + dy) });
+const tieItem = (t) => ({ rect: () => zipTies.tieRect(t), moveBy: (dx, dy) => zipTies.moveTieBy(t.id, dx, dy) });
+/** What the align tools act on: 2+ selected nodes, else 2+ selected zip ties. */
+function alignTargets() {
+    const nodes = selectedNodes();
+    if (nodes.length >= 2) return { kind: 'nodes', items: nodes.map(nodeItem) };
+    const ties = zipTies.getSelectedTieIds().map((id) => zipTies.ties.get(id));
+    if (ties.length >= 2) return { kind: 'ties', items: ties.map(tieItem) };
+    return { kind: null, items: [] };
+}
+
 /** kind: left | hcenter | right | top | vcenter | bottom | distH | distV. Returns true if anything moved. */
 export function alignSelected(kind) {
-    const nodes = selectedNodes();
-    if (nodes.length < 2 || (kind.startsWith('dist') && nodes.length < 3)) return false;
+    const { items } = alignTargets();
+    if (items.length < 2 || (kind.startsWith('dist') && items.length < 3)) return false;
     notifyUserEdit('align');
-    const u = unionRect(nodes);
-    const W = (n) => n.element.offsetWidth, H = (n) => n.element.offsetHeight;
-    switch (kind) {
-        case 'left': nodes.forEach((n) => moveTo(n, u.x0, n.y)); break;
-        case 'right': nodes.forEach((n) => moveTo(n, u.x1 - W(n), n.y)); break;
-        case 'hcenter': nodes.forEach((n) => moveTo(n, (u.x0 + u.x1) / 2 - W(n) / 2, n.y)); break;
-        case 'top': nodes.forEach((n) => moveTo(n, n.x, u.y0)); break;
-        case 'bottom': nodes.forEach((n) => moveTo(n, n.x, u.y1 - H(n))); break;
-        case 'vcenter': nodes.forEach((n) => moveTo(n, n.x, (u.y0 + u.y1) / 2 - H(n) / 2)); break;
-        case 'distH': case 'distV': { // equal gaps between neighbours, first and last stay put
-            const horiz = kind === 'distH';
-            const sorted = [...nodes].sort((a, b) => (horiz ? a.x - b.x : a.y - b.y));
-            const total = sorted.reduce((s, n) => s + (horiz ? W(n) : H(n)), 0);
-            const gap = ((horiz ? u.x1 - u.x0 : u.y1 - u.y0) - total) / (sorted.length - 1);
-            let pos = horiz ? u.x0 : u.y0;
-            for (const n of sorted) { horiz ? moveTo(n, pos, n.y) : moveTo(n, n.x, pos); pos += (horiz ? W(n) : H(n)) + gap; }
-            break;
+    const rects = items.map((it) => it.rect()), u = unionOf(rects);
+    const cx = (u.x0 + u.x1) / 2, cy = (u.y0 + u.y1) / 2;
+    items.forEach((it, i) => {
+        const r = rects[i];
+        switch (kind) {
+            case 'left': it.moveBy(u.x0 - r.x0, 0); break;
+            case 'right': it.moveBy(u.x1 - r.x1, 0); break;
+            case 'hcenter': it.moveBy(cx - (r.x0 + r.x1) / 2, 0); break;
+            case 'top': it.moveBy(0, u.y0 - r.y0); break;
+            case 'bottom': it.moveBy(0, u.y1 - r.y1); break;
+            case 'vcenter': it.moveBy(0, cy - (r.y0 + r.y1) / 2); break;
         }
-        default: return false;
+    });
+    if (kind === 'distH' || kind === 'distV') { // equal gaps between neighbours; first and last stay put
+        const horiz = kind === 'distH';
+        const order = items.map((it, i) => ({ it, r: rects[i] })).sort((a, b) => (horiz ? a.r.x0 - b.r.x0 : a.r.y0 - b.r.y0));
+        const size = (r) => (horiz ? r.x1 - r.x0 : r.y1 - r.y0);
+        const gap = ((horiz ? u.x1 - u.x0 : u.y1 - u.y0) - order.reduce((s2, o) => s2 + size(o.r), 0)) / (order.length - 1);
+        let pos = horiz ? u.x0 : u.y0;
+        for (const o of order) { const d = pos - (horiz ? o.r.x0 : o.r.y0); horiz ? o.it.moveBy(d, 0) : o.it.moveBy(0, d); pos += size(o.r) + gap; }
     }
     return true;
 }
@@ -130,7 +157,7 @@ const BUTTONS = [
     ['distH', 'Space evenly, left to right (Alt+Shift+H) — 3+ nodes', ICON('<path d="M1.5 2v12M14.5 2v12"/><rect x="6.5" y="4" width="3" height="8" rx="0.8"/>')],
     ['distV', 'Space evenly, top to bottom (Alt+Shift+V) — 3+ nodes', ICON('<path d="M2 1.5h12M2 14.5h12"/><rect x="4" y="6.5" width="8" height="3" rx="0.8"/>')],
 ];
-let bar = null, lastCount = -1;
+let bar = null, lastCount = '';
 
 export function initAlignment() {
     bar = document.createElement('div');
@@ -140,11 +167,12 @@ export function initAlignment() {
     bar.querySelectorAll('[data-align]').forEach((b) => b.addEventListener('click', () => { alignSelected(b.dataset.align); b.blur(); }));
     workspaceContainer.appendChild(bar);
     const tick = () => { // follow the selection (cheap; avoids hooking every place selection changes)
-        const n = (window.appModules?.selectionManager?.selectedNodeIds || []).length;
-        if (n !== lastCount) {
-            lastCount = n;
+        const nodes = (window.appModules?.selectionManager?.selectedNodeIds || []).length, ties = zipTies.getSelectedTieIds().length;
+        const n = nodes >= 2 ? nodes : ties >= 2 ? ties : 0, label = nodes >= 2 ? `${nodes} nodes` : `${ties} ties`;
+        if (label + n !== lastCount) {
+            lastCount = label + n;
             bar.classList.toggle('visible', n >= 2);
-            bar.querySelector('.align-count').textContent = `${n} nodes`;
+            bar.querySelector('.align-count').textContent = label;
             bar.querySelectorAll('[data-align^="dist"]').forEach((b) => { b.disabled = n < 3; });
         }
         requestAnimationFrame(tick);

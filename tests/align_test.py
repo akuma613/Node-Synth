@@ -100,6 +100,43 @@ with open_app(repo, viewport=(1500, 950)) as (pg, logs):
     if shot: pg.screenshot(path=shot)
     pg.keyboard.press('Escape')
 
+    # zip ties use the same alignment: align bar for 2+ ties, snapping while dragging a strap
+    pg.keyboard.press('Escape'); pg.mouse.click(1350, 820); pg.wait_for_timeout(50)
+    for x, y0, y1 in [(800, 40, 640), (1100, 120, 640)]:
+        pg.keyboard.down('Shift'); pg.keyboard.down('z'); pg.mouse.move(x, y0); pg.mouse.down(); pg.mouse.move(x + 5, y1, steps=8); pg.mouse.up(); pg.keyboard.up('z'); pg.keyboard.up('Shift')
+    ids = pg.evaluate("[...Z.ties.keys()]")
+    check('setup: four ties', len(ids) == 4, str(ids))
+    pg.evaluate("Z.clearTieSelection(); T.M.selectionManager.clearSelection();")
+    def strap_pt(i):
+        return pg.evaluate(f"(() => {{ const t = [...Z.ties.values()][{i}], r = t.el.querySelector('.zip-strap-hit').getBoundingClientRect(); return {{ x: r.left + r.width / 2, y: r.top + r.height / 2 }}; }})()")
+    for i in range(4):
+        p = strap_pt(i); pg.keyboard.down('Shift'); pg.mouse.click(p['x'], p['y']); pg.keyboard.up('Shift')
+    pg.wait_for_timeout(80)
+    check('align bar appears for 2+ selected ties', bar() and pg.evaluate("document.querySelector('#align-bar .align-count').textContent") == '4 ties')
+    TR = "[...Z.ties.values()].map(t => Z.tieRect(t))"
+    click('top'); r = pg.evaluate(f"{TR}.map(r => r.y0)")
+    check('ties: align top', max(r) - min(r) < 1e-6, str(r))
+    click('hcenter'); r = pg.evaluate(f"{TR}.map(r => (r.x0 + r.x1) / 2)")
+    check('ties: align centres', max(r) - min(r) < 1e-6, str(r))
+    pg.evaluate("[...Z.ties.values()].forEach((t, i) => Z.moveTieBy(t.id, [0, 300, 90, 700][i], 0))")
+    click('distH')
+    gaps = pg.evaluate(f"(() => {{ const rs = {TR}.sort((a, b) => a.x0 - b.x0); return rs.slice(1).map((r, i) => r.x0 - rs[i].x1); }})()")
+    check('ties: space evenly left to right', max(gaps) - min(gaps) < 1e-6, str(gaps))
+    pg.keyboard.press('Alt+Shift+ArrowDown'); pg.wait_for_timeout(50)
+    r = pg.evaluate(f"{TR}.map(r => r.y1)")
+    check('ties: Alt+Shift+↓ aligns bottoms', max(r) - min(r) < 1e-6, str(r))
+    # drag one tie so its centre lands a few px from another tie's centre line -> snaps
+    pg.keyboard.press('Escape'); pg.evaluate("Z.clearTieSelection()")
+    pg.evaluate("Z.moveTieBy([...Z.ties.values()][0].id, 0, -150)")
+    info = pg.evaluate("(() => { const t = [...Z.ties.values()], s = T.M.workspaceManager.getScale(); return { dx: (t[1].x - t[0].x) * s }; })()")
+    p = strap_pt(0)
+    pg.mouse.move(p['x'], p['y']); pg.mouse.down(); pg.mouse.move(p['x'] + 30, p['y'] + 5, steps=3); pg.mouse.move(p['x'] + info['dx'] - 4, p['y'] + 10, steps=6)
+    mid = pg.evaluate("""(() => { const t = [...Z.ties.values()], lines = (r) => [r.x0, (r.x0 + r.x1) / 2, r.x1];
+        const mine = lines(Z.tieRect(t[0])), others = [...t.slice(1).map(Z.tieRect), ...T.M.nodeManager.nodes.map(n => ({ x0: n.x, x1: n.x + n.element.offsetWidth }))].flatMap(lines);
+        return { guides: document.querySelectorAll('.align-guide').length, lined: mine.some(a => others.some(b => Math.abs(a - b) < 1e-6)) }; })()""")
+    pg.mouse.up(); pg.wait_for_timeout(50)
+    check('dragging a tie snaps it into line with other ties / nodes (guide shown)', mid['guides'] >= 1 and mid['lined'], json.dumps(mid))
+
     # drop a node onto a wire to insert it
     pg.evaluate("T.M.nodeManager.clearAllNodes(); Z.clearAll();")
     pg.evaluate("window.osc = T.add('oscillator', 60, 120); window.ao = T.add('audio_out', 1150, 120); window.flt = T.add('filter', 500, 560); T.link(osc, 'out', ao, 'l');")
