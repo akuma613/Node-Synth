@@ -1,6 +1,6 @@
 // js/Node.js
-import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC, MONOKAI, categorySlug } from './config.js';
-import { triggerEvaluation } from './evaluationEngine.js';
+import { DATA_TYPE_BOOLEAN, DATA_TYPE_GENERIC, categorySlug } from './config.js';
+import * as engine from './engineClient.js';
 
 
 let nextHandleIdCounter = 0;
@@ -71,8 +71,6 @@ export class Node {
                    }
                }
            }
-           if ((this.type === 'input' || this.type === 'float_input') && sourceNodeData.value !== undefined) this.state.value = sourceNodeData.value;
-           if (this.type === 'float_input' && sourceNodeData.floatInputText !== undefined) this.state.floatInputText = sourceNodeData.floatInputText;
        }
 
 
@@ -222,10 +220,8 @@ export class Node {
            positionIndex: positionIndex,
            name: handleDef.name,
            _internalId: handleDef._internalId || null,
-           // For SIGNAL inputs: name of the property on the node instance holding the Web Audio
-           // node that incoming signals connect to (e.g. 'gainNode', 'audioProcessingNode').
-           audioTarget: type === 'input' ? (handleDef.audioTarget || null) : undefined,
-           getValueFn: type === 'output' ? handleDef.getValue : undefined,
+           // The engine port this handle is (see engineClient.portKey): explicit key, else paramKey/_internalId/name.
+           key: handleDef.key || (type === 'input' ? handleDef.paramKey : null) || handleDef._internalId || handleDef.name,
            paramKey: type === 'input' ? handleDef.paramKey : undefined,
            acceptsMultiple: handleDef.acceptsMultiple || false,
            dynamic: handleDef.dynamic || false,
@@ -269,123 +265,60 @@ export class Node {
    }
 
 
-   // ... (updateState, getOutputValue, evaluateSelf, animate, updateDisplay, updateHandleBooleanStyle, destroy, serialize methods are mostly unchanged in their core logic, but their effects are now within the new layout)
-   updateState(newStatePartial, options = { evaluate: true }) {
+   /**
+    * Merge new state. Changed keys are sent to the audio engine (it ignores keys its kernel doesn't
+    * use), then onStateUpdate / updateDisplay run. The `options` argument is accepted for old callers.
+    */
+   updateState(newStatePartial, options = {}) {
        const oldState = JSON.parse(JSON.stringify(this.state));
-       let changed = false;
+       const changedKeys = [];
        for (const key in newStatePartial) {
-           if (this.state.hasOwnProperty(key) || newStatePartial.hasOwnProperty(key)) {
-               if (JSON.stringify(this.state[key]) !== JSON.stringify(newStatePartial[key])) {
-                   if (Array.isArray(newStatePartial[key]) || (typeof newStatePartial[key] === 'object' && newStatePartial[key] !== null)) {
-                       this.state[key] = JSON.parse(JSON.stringify(newStatePartial[key]));
-                   } else {
-                       this.state[key] = newStatePartial[key];
-                   }
-                   changed = true;
+           const v = newStatePartial[key];
+           if (JSON.stringify(this.state[key]) === JSON.stringify(v)) continue;
+           this.state[key] = (v !== null && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v;
+           changedKeys.push(key);
+       }
+       if (!changedKeys.length) return;
+       for (const key of changedKeys) engine.paramChanged(this, key, this.state[key]);
+       if (this.definition.onStateUpdate) this.definition.onStateUpdate(this, oldState, this.state);
+       if (typeof this.definition.title === 'function') this.titleEl.textContent = this.definition.title(this.state);
+       this.outputs.forEach(outHandle => {
+           const handleDef = this.definition.handles?.outputs?.[outHandle.positionIndex];
+           if (handleDef && typeof handleDef.dataType === 'function') {
+               const newDataType = handleDef.dataType(this.state);
+               if (outHandle.dataType !== newDataType) {
+                   outHandle.element.classList.remove(outHandle.dataType);
+                   outHandle.element.classList.add(newDataType);
+                   outHandle.dataType = newDataType;
+                   window.appModules?.connectionManager?.updateConnectionsFromHandle(outHandle.id);
                }
            }
-       }
-
-
-       if (changed) {
-           if (this.definition.onStateUpdate) {
-               this.definition.onStateUpdate(this, oldState, this.state);
-           }
-           this.updateDisplay();
-
-
-           if (typeof this.definition.title === 'function') {
-               this.titleEl.textContent = this.definition.title(this.state);
-           }
-          
-           this.outputs.forEach(outHandle => {
-               const handleDef = this.definition.handles?.outputs?.find(
-                   def => def._internalId === outHandle._internalId || def.name === outHandle.name || this.definition.handles.outputs.indexOf(def) === outHandle.positionIndex
-               );
-               if (handleDef && typeof handleDef.dataType === 'function') {
-                   const newDataType = handleDef.dataType(this.state);
-                   if (outHandle.dataType !== newDataType) {
-                       outHandle.dataType = newDataType;
-                       let classes = ['handle', 'output', newDataType];
-                       const originalDefClassName = this.definition.handles?.outputs?.[outHandle.positionIndex]?.className;
-                       if (originalDefClassName) {
-                           originalDefClassName.split(' ').forEach(cls => classes.push(cls));
-                       }
-                       outHandle.element.className = classes.join(' ');
-                      
-                       const connMod = window.appModules?.connectionManager;
-                       if (connMod?.updateConnectionsFromHandle) {
-                            connMod.updateConnectionsFromHandle(outHandle.id);
-                       }
-                   }
-               }
-           });
-
-
-           if (options.evaluate) {
-               triggerEvaluation();
-           }
-       }
+       });
+       this.updateDisplay();
    }
 
-
+   /** Current value of an output handle, from the engine's latest telemetry. */
    getOutputValue(handleId) {
        const handle = this.outputs.find(h => h.id === handleId);
-       if (handle?.getValueFn) {
-           try {
-               return handle.getValueFn(this.state, this);
-           } catch (e) {
-               console.error(`Error in getValueFn for handle ${handleId} on node ${this.id} (${this.type}):`, e);
-               return undefined;
-           }
-       }
-       return undefined;
+       return handle ? engine.getOutput(this.id, handle.key) : undefined;
    }
 
-
-   evaluateSelf(inputValues) {
-       if (this.definition.evaluate) {
-           return this.definition.evaluate(this, inputValues);
-       }
-   }
-  
-   animate(timeSeconds) {
-       if (this.definition.onAnimate) {
-           this.definition.onAnimate(this, timeSeconds);
-       }
+   updateDisplay() {
+       if (this.definition.updateDisplay) this.definition.updateDisplay(this);
+       // Handle values (tooltips) and gate-style colouring of boolean handles.
+       this.outputs.forEach(h => { h.value = engine.getOutput(this.id, h.key); this.updateHandleBooleanStyle(h); });
+       this.inputs.forEach(h => { h.value = engine.getInputValue(this, h); this.updateHandleBooleanStyle(h); });
    }
 
-
-   updateDisplay() { // This will call the definition's updateDisplay
-       if (this.definition.updateDisplay) {
-           this.definition.updateDisplay(this);
-       }
-       // Update boolean styles on ALL handles (pre-created or standalone)
-       this.outputs.forEach(outHandle => {
-           const value = this.getOutputValue(outHandle.id);
-           outHandle.value = value; // Store for tooltip
-           this.updateHandleBooleanStyle(outHandle);
-       });
-       this.inputs.forEach(inHandle => { // Input handles also might show boolean state from propagated value
-           // For inputs with UI controls, their 'value' is already on the handle object from evaluationEngine
-           this.updateHandleBooleanStyle(inHandle);
-       });
-   }
-  
    updateHandleBooleanStyle(handle) {
-       if (!handle?.element) return;
-       if (handle.dataType === DATA_TYPE_BOOLEAN) {
-           handle.element.classList.remove('handle-state-true', 'handle-state-false');
-           if (handle.value === 1 || handle.value === true) {
-               handle.element.classList.add('handle-state-true');
-           } else if (handle.value === 0 || handle.value === false) {
-               handle.element.classList.add('handle-state-false');
-           }
-       }
+       if (!handle?.element || handle.dataType !== DATA_TYPE_BOOLEAN) return;
+       const v = handle.value;
+       handle.element.classList.toggle('handle-state-true', typeof v === 'number' && v >= 0.5);
+       handle.element.classList.toggle('handle-state-false', typeof v === 'number' && v < 0.5);
    }
-
 
    destroy() {
+       this._removed = true;
        if (this.definition.onRemove) {
            this.definition.onRemove(this);
        }

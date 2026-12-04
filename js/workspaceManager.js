@@ -4,7 +4,6 @@ import { addNodeToWorkspace, updateMovedNode, getAllNodes } from './nodeManager.
 import { updateAllConnectionPaths, updatePendingConnectionPath, finaliseConnection, cancelPendingConnection } from './connectionManager.js';
 import { clearSelection, selectedNodeIds, getPrimarySelectedNode } from './selectionManager.js'; // Assuming selectedNodeIds is imported if needed
 import { hideTooltip } from './tooltipManager.js';
-import { triggerEvaluation } from './evaluationEngine.js';
 import * as zipTies from './zipTies.js';
 
 let scale = 1.0;
@@ -46,12 +45,7 @@ function handleDrop(e) {
     const type = e.dataTransfer.getData('text/plain');
     if (!type) return;
 
-    // Make sure audio context is ready or resumed by this gesture
-    const audioModule = window.appModules && window.appModules.audioManager;
-    if (audioModule) {
-        audioModule.initAudioContext(); // Ensure it's initialized
-        audioModule.resumeAudioContextOnGesture(); // Attempt to resume if suspended
-    }
+    window.appModules?.audioManager?.resumeAudioContext(); // a drop is a user gesture: audio may start
 
 
     const rect = workspaceContainer.getBoundingClientRect();
@@ -74,7 +68,6 @@ function handleDrop(e) {
     if (newNode) {
         const selectionModule = window.appModules.selectionManager;
         if (selectionModule) selectionModule.updateSelectionOnNodeClick(newNode.id, false);
-        triggerEvaluation(); // << ADDED CALL
     }
 }
 

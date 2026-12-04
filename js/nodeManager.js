@@ -2,7 +2,7 @@
 import { createNodeInstance, resetNodeIdCounter as resetFactoryNodeIdCounter } from './nodeFactory.js';
 import { workspace } from './main.js';
 import { removeConnectionsForNode, updateConnectionsForNodeMovement } from './connectionManager.js';
-import { initNodeForTransport } from './transport.js';
+import { scheduleGraphSync } from './engineClient.js';
 import { notifyUserEdit } from './editEvents.js';
 
 
@@ -19,7 +19,7 @@ export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
        } else {
            console.error("Workspace element not found in nodeManager.addNodeToWorkspace");
        }
-       initNodeForTransport(newNodeInstance); // while stopped, start at its beginning values
+       scheduleGraphSync();
        return newNodeInstance;
    }
    return null;
@@ -31,11 +31,10 @@ export function removeNode(nodeId) {
    if (nodeIndex > -1) {
        notifyUserEdit('remove-node');
        const nodeToRemove = nodes[nodeIndex];
-       // Remove wires first, while the node's Web Audio objects still exist, so they can be
-       // disconnected precisely. destroy() (onRemove) then releases those audio objects.
        removeConnectionsForNode(nodeId);
        nodeToRemove.destroy();
        nodes.splice(nodes.indexOf(nodeToRemove), 1);
+       scheduleGraphSync();
    }
 }
 
@@ -56,6 +55,7 @@ export function clearAllNodes() {
    nodes = [];
    if(workspace) workspace.innerHTML = '';
    resetFactoryNodeIdCounter();
+   scheduleGraphSync();
 }
 
 

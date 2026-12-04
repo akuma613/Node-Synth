@@ -1,6 +1,5 @@
 import { removeNode, addNodeToWorkspace, getAllNodes } from './nodeManager.js'; // addNodeToWorkspace is now correctly imported
 import { cancelPendingConnection, clearConnectionSelection, deleteSelectedConnection, getSelectedConnectionId } from './connectionManager.js';
-import { triggerEvaluation } from './evaluationEngine.js';
 import { lastMousePositionInWorkspace, getScale } from './workspaceManager.js';
 import * as zipTies from './zipTies.js';
 
@@ -94,7 +93,6 @@ export function deleteSelectedNodes() {
     });
     selectedNodeIds = [];
     clipboardNodeData = [];
-    triggerEvaluation(); // This is correctly placed
 }
 
 export function copySelectedNodes() {
@@ -155,7 +153,6 @@ export function pasteNodes() {
                 node.element.classList.add('selected');
             }
         });
-        triggerEvaluation(); // This is correctly placed
     }
 }
 

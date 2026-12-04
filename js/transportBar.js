@@ -246,14 +246,16 @@ function scheduleRender() {
     requestAnimationFrame(() => { pending = false; render(); });
 }
 
-let wasPlaying = false;
+let followUntil = 0, lastFollowTime = -1;
 function followPlayhead(info) {
-    // While zoomed in and playing (incl. the frame where playback stops), page the view so the
-    // playhead stays visible. Page a little before the edge so it never slips off between frames.
-    const playing = info.mode === transport.MODE_PLAYING;
-    const follow = view && (playing || wasPlaying);
-    wasPlaying = playing;
-    if (!follow) return;
+    // While zoomed in and playing, page the view so the playhead stays visible (a little before the edge,
+    // so it never slips off between frames). Just after pausing the engine fades out and reports the
+    // final time a moment later, so keep following while the time is still settling.
+    const now = performance.now();
+    const moved = info.simTime !== lastFollowTime;
+    lastFollowTime = info.simTime;
+    if (info.mode === transport.MODE_PLAYING) followUntil = now + 500;
+    if (!view || !(info.mode === transport.MODE_PLAYING || (now < followUntil && moved))) return;
     if (info.simTime > view.start + view.span * 0.95 || info.simTime < view.start) {
         setView(info.simTime - view.span * 0.1, view.span);
     }

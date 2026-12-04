@@ -1,15 +1,14 @@
-// js/animationEngine.js — one requestAnimationFrame loop for the whole app.
+// js/animationEngine.js — one requestAnimationFrame loop for the UI.
 //
-// Each display frame:
-//   1. visualizers (onAnimate without timeBased: Audio Out scope, filter graph) animate on real time;
-//   2. while playing behind the end of the recorded cache, the transport REPLAYS (restores the frame);
-//   3. otherwise, while playing, the simulation runs in fixed steps of transport.SIM_STEP (several per
-//      frame if frames are slow): time-based nodes animate, the circuit evaluates, observers sample,
-//      and the step is recorded;
-//   4. when not simulating, pending evaluations (user edits) still run.
+// The simulation itself runs in the audio engine (js/dsp/engine.worklet.js). Each display frame:
+//   1. telemetry received since the last frame is handed to nodes (def.onTelemetry(node, tels)), so
+//      plots can append the fine-grained series and displays can show the latest values;
+//   2. every node's display and handle states are refreshed from the latest values;
+//   3. boolean-coloured wires update;
+//   4. real-time visualizers (def.onAnimate(node, realTime, dt)) redraw.
 import { nodes } from './nodeManager.js';
-import { evaluateCircuitIfDirty } from './evaluationEngine.js';
-import * as transport from './transport.js';
+import { connections, updateConnectionStyle } from './connectionManager.js';
+import * as engine from './engineClient.js';
 
 let animationFrameId = null;
 let lastRealTime = null;
@@ -19,43 +18,22 @@ function animationLoop(timestamp) {
     const realDt = lastRealTime === null ? 0 : realTime - lastRealTime;
     lastRealTime = realTime;
 
-    const frame = transport.beginFrame(realTime);
-
-    // Visualizers (not time-based) animate once per display frame on real time.
+    const tels = engine.takeFrameTelemetry();
+    if (tels.length) {
+        for (const node of nodes) {
+            try {
+                node.definition.onTelemetry?.(node, tels);
+                node.updateDisplay();
+            } catch (e) { console.error(`telemetry update failed for ${node.type} (${node.id})`, e); }
+        }
+        for (const c of connections) if (c.dataType === 'boolean') updateConnectionStyle(c);
+    }
     for (const node of nodes) {
         const def = node.definition;
-        if (!def.onAnimate || def.timeBased) continue;
+        if (!def.onAnimate) continue;
         try { def.onAnimate(node, realTime, realDt); }
         catch (e) { console.error(`onAnimate failed for ${node.type} (${node.id})`, e); }
     }
-
-    if (frame.playing && !frame.replay && frame.steps > 0) {
-        // Live simulation in fixed steps. Simulating nodes animate, the circuit evaluates, then observers
-        // (time-based nodes with no recorded state, e.g. Graph Plotter) sample this step's values.
-        const simulators = [], observers = [];
-        for (const node of nodes) {
-            const def = node.definition;
-            if (!def.timeBased || !def.onAnimate) continue;
-            (transport.isUnrecordedTimeNode(def) ? observers : simulators).push(node);
-        }
-        for (let i = 0; i < frame.steps; i++) {
-            const simTime = transport.stepClock();
-            for (const node of simulators) {
-                try { node.definition.onAnimate(node, simTime, transport.SIM_STEP); }
-                catch (e) { console.error(`onAnimate failed for ${node.type} (${node.id})`, e); }
-            }
-            evaluateCircuitIfDirty();
-            for (const node of observers) {
-                try { node.definition.onAnimate(node, simTime, transport.SIM_STEP); }
-                catch (e) { console.error(`onAnimate failed for ${node.type} (${node.id})`, e); }
-            }
-            transport.recordStep();
-        }
-    } else {
-        evaluateCircuitIfDirty(); // user edits while paused/stopped, replayed frames
-    }
-    transport.endFrame();
-
     animationFrameId = requestAnimationFrame(animationLoop);
 }
 

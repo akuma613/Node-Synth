@@ -4,7 +4,7 @@ import * as nodeManager from './nodeManager.js';
 import * as connectionManager from './connectionManager.js';
 import * as workspaceManager from './workspaceManager.js';
 import * as selectionManager from './selectionManager.js';
-import * as evaluationEngine from './evaluationEngine.js';
+import * as engineClient from './engineClient.js';
 import * as animationEngine from './animationEngine.js';
 import * as tooltipManager from './tooltipManager.js';
 import * as uiBuilder from './uiBuilder.js';
@@ -15,7 +15,7 @@ import * as utils from './utils.js';
 import { Node } from './Node.js';
 import * as transport from './transport.js';
 import * as transportBar from './transportBar.js';
-import { NODE_CATEGORIES, categorySlug } from './config.js';
+import { NODE_CATEGORIES, CATEGORY_ORDER, categorySlug } from './config.js';
 import * as theme from './theme.js';
 import * as zipTies from './zipTies.js';
 
@@ -30,8 +30,8 @@ export let connectionsSvg;
 // Some modules look each other up through window.appModules (to avoid circular imports),
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
-    audioManager, nodeManager, connectionManager, workspaceManager, selectionManager,
-    evaluationEngine, animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies,
+    audioManager, engineClient, nodeManager, connectionManager, workspaceManager, selectionManager,
+    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -47,16 +47,14 @@ function populatePalette() {
 
    for (const type in loadedNodeDefinitions) {
        const def = loadedNodeDefinitions[type];
-       if (!def.category) {
-           def.category = NODE_CATEGORIES.GENERAL || "Uncategorized";
-       }
+       if (!def.category) def.category = NODE_CATEGORIES.MATH;
        if (!categories[def.category]) {
            categories[def.category] = [];
        }
        categories[def.category].push({ type, definition: def });
    }
 
-   const categoryOrder = [NODE_CATEGORIES.GENERAL, NODE_CATEGORIES.FLOAT, NODE_CATEGORIES.SIGNAL, NODE_CATEGORIES.FLOW];
+   const categoryOrder = CATEGORY_ORDER;
    const sortedCategoryNames = Object.keys(categories).sort((a, b) => {
        let indexA = categoryOrder.indexOf(a);
        let indexB = categoryOrder.indexOf(b);
@@ -87,6 +85,7 @@ function populatePalette() {
                    : item.definition.title;
            }
            paletteNode.textContent = paletteText;
+           if (item.definition.description) paletteNode.title = item.definition.description;
 
            palette.appendChild(paletteNode);
 
@@ -141,7 +140,6 @@ function handleClearWorkspace() {
     connectionManager.clearAllConnections();
     selectionManager.clearSelection();
     resetWorkspaceView();
-    evaluationEngine.triggerEvaluation();
     animationEngine.startAnimationLoop();
 }
 
@@ -167,23 +165,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
-    // AudioContext first, then the custom AudioWorklet processors (reverb, noise, harmonic synth).
+    // The audio engine: one AudioWorklet that simulates every node, sample by sample.
+    engineClient.setGraphSources(() => nodeManager.nodes, () => connectionManager.connections);
     const audioCtx = audioManager.initAudioContext();
-    if (!audioCtx) {
-        showBanner("Error: Web Audio API could not be initialized. Audio features are disabled.", 'var(--c-red)');
-    } else if (!audioCtx.audioWorklet) {
-        showBanner("Warning: AudioWorklet API not supported. Advanced audio features may be limited.", 'var(--c-orange)');
+    if (!audioCtx || !audioCtx.audioWorklet) {
+        showBanner("This browser doesn't support AudioWorklet (Web Audio), which Node-Synth needs to run patches.", 'var(--c-red)');
     } else {
         try {
-            // Resolve through the import map so the worklet file gets the same cache-busting hash.
-            const workletUrl = typeof import.meta.resolve === 'function'
-                ? import.meta.resolve('./audio-worklet-processors.js')
-                : new URL('./audio-worklet-processors.js', import.meta.url).href;
-            await audioCtx.audioWorklet.addModule(workletUrl);
+            await engineClient.initEngine(audioCtx);
         } catch (e) {
-            console.error("Error registering AudioWorklet processors:", e);
+            console.error("Error starting the audio engine:", e);
+            showBanner("The audio engine failed to start (see the console).", 'var(--c-red)');
         }
     }
+    // Reset: nodes that keep their own history (Graph Plotter) clear it.
+    transport.onTransportReset(() => {
+        for (const node of nodeManager.nodes) { try { node.definition.onTransportReset?.(node); } catch (e) { console.error(e); } }
+    });
 
     tooltipManager.initializeTooltip(tooltipElement);
     workspaceManager.initWorkspaceInteractions();

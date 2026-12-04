@@ -14,8 +14,9 @@ index = root / 'index.html'
 def short_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()[:10]
 
-js_files = sorted((root / 'js').glob('*.js'))
-imports = {f'./js/{p.name}': f'./js/{p.name}?v={short_hash(p)}' for p in js_files}
+js_files = sorted((root / 'js').rglob('*.js'))  # includes js/nodes/ and js/dsp/ (the AudioWorklet)
+rel = lambda p: p.relative_to(root).as_posix()
+imports = {f'./{rel(p)}': f'./{rel(p)}?v={short_hash(p)}' for p in js_files}
 build = hashlib.sha256(''.join(sorted(imports.values())).encode() + (root / 'style.css').read_bytes()).hexdigest()[:8]
 
 html = index.read_text()

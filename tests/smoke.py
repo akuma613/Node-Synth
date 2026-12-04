@@ -1,103 +1,105 @@
-"""Smoke test for Node-Synth: load page, create every node, exercise core flows, report errors.
-Usage: python3 -I smoke.py <repo_dir> [--shot out.png]
-"""
-import sys, threading, http.server, functools, socketserver, json, time
-from playwright.sync_api import sync_playwright
+"""Smoke test: create every node, wire LFO -> Audio Out and an effects chain, play, check values,
+paste, delete, reset. Fails on any console error. Usage: python3 -I tests/smoke.py <repo> [--shot out.png]"""
+import sys, json, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import open_app, errors
 
 repo = sys.argv[1]
 shot = sys.argv[sys.argv.index('--shot') + 1] if '--shot' in sys.argv else None
+fails = []
+def check(cond, msg):
+    print(('ok   ' if cond else 'FAIL ') + msg)
+    if not cond: fails.append(msg)
 
-Handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=repo)
-Handler.log_message = lambda *a, **k: None
-socketserver.TCPServer.allow_reuse_address = True
-srv = socketserver.TCPServer(('127.0.0.1', 0), Handler)
-port = srv.server_address[1]
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-
-logs = []
-with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome',
-                          args=['--autoplay-policy=no-user-gesture-required', '--no-sandbox'])
-    page = b.new_page(viewport={'width': 1600, 'height': 1000})
-    page.on('console', lambda m: logs.append((m.type, m.text)) if m.type in ('error', 'warning') else None)
-    page.on('pageerror', lambda e: logs.append(('pageerror', str(e))))
-    page.goto(f'http://127.0.0.1:{port}/index.html')
-    page.wait_for_function('window.appModules && window.appModules.ready', timeout=15000)
-    page.wait_for_timeout(500)
-    phase = lambda name: logs.append(('phase', name))
-
-    phase('create-each')
-    result = page.evaluate("""async () => {
-        const M = window.appModules; const out = {};
-        const types = Object.keys(M.nodeDefinitions.nodeDefinitions);
-        let i = 0;
-        for (const t of types) {
-            try {
-                const n = M.nodeManager.addNodeToWorkspace(t, 60 + (i % 6) * 420, 60 + Math.floor(i / 6) * 650);
-                out[t] = n ? {ins: n.inputs.map(h => h.name + ':' + h.dataType), outs: n.outputs.map(h => h.name + ':' + h.dataType)} : 'null';
-            } catch (e) { out[t] = 'THROW ' + e.message + ' ' + (e.stack||'').split('\\n')[1]; }
-            i++;
-        }
-        M.evaluationEngine.triggerEvaluation();
-        await new Promise(r => setTimeout(r, 800));
-        return out;
+with open_app(repo) as (page, logs):
+    made = page.evaluate("""async () => {
+        const types = Object.keys(T.M.nodeDefinitions.nodeDefinitions), res = {};
+        types.forEach((t, i) => {
+            try { const n = T.add(t, 40 + (i % 8) * 330, 40 + Math.floor(i / 8) * 560); res[t] = n ? n.outputs.map(h => h.key).join(',') : 'null'; }
+            catch (e) { res[t] = 'THROW ' + e.message; }
+        });
+        await T.settle(300);
+        return res;
     }""")
-    print(json.dumps(result, indent=1))
-    if shot:
-        page.screenshot(path=shot)
+    bad = {k: v for k, v in made.items() if v == 'null' or str(v).startswith('THROW')}
+    check(not bad, f'created all {len(made)} node types {bad if bad else ""}')
+    if shot: page.screenshot(path=shot)
+    check(not errors(logs), f'no errors after creating nodes {errors(logs)[:5]}')
 
-    phase('wire')
-    page.evaluate("""async () => {
-        const M = window.appModules; const N = M.nodeManager.nodes; const C = M.connectionManager;
-        const byType = t => N.find(n => n.type === t);
-        const link = (a, ai, b, bi) => {
-            const o = a.outputs[ai], i = b.inputs[bi];
-            if (!o || !i) { console.error('LINK MISSING', a.type, ai, b.type, bi); return; }
-            C.startConnectionDrawing(o); C.finaliseConnection(i.element);
-        };
-        // signal chain
-        link(byType('audio_oscillator'), 0, byType('lowpass_filter'), 0);
-        link(byType('lowpass_filter'), 0, byType('amplifier'), 0);
-        link(byType('amplifier'), 0, byType('audio_out'), 0);
-        // control
-        link(byType('lfo'), 0, byType('audio_oscillator'), 0);
-        link(byType('float_input'), 0, byType('math_op'), 0);
-        link(byType('lfo'), 0, byType('math_op'), 1);
-        link(byType('math_op'), 0, byType('output'), 0);
-        link(byType('input'), 0, byType('gate'), 0);
-        link(byType('input'), 0, byType('gate'), 1);
-        link(byType('gate'), 0, byType('latch'), 0);
-        console.warn('CONNECTIONS', C.connections.length);
-        await new Promise(r => setTimeout(r, 800));
-        // reverse-direction drag (input -> output)
-        const out = byType('output'); C.startConnectionDrawing(out.inputs[0]); C.finaliseConnection(byType('lfo').outputs[0].element);
-        console.warn('CONNECTIONS after reverse', C.connections.length);
-    }""")
-
-    phase('copy-paste-delete')
-    page.evaluate("""async () => {
-        const M = window.appModules; const S = M.selectionManager;
-        S.selectAllNodes(); S.copySelectedNodes(); S.pasteNodes();
+    r = page.evaluate("""async () => {
+        T.M.nodeManager.clearAllNodes();
+        const lfo = T.add('lfo', 100, 100), out = T.add('audio_out', 500, 100);
+        lfo.updateState({ freq: 440 });
+        T.link(lfo, 'bi', out, 'l');
+        T.play();
         await new Promise(r => setTimeout(r, 600));
-        console.warn('NODES after paste', M.nodeManager.nodes.length);
-        S.deleteSelectedNodes();
-        await new Promise(r => setTimeout(r, 300));
-        console.warn('NODES after delete', M.nodeManager.nodes.length);
+        const rep = T.M.engineClient.getReport(out.id);
+        let pk = 0; if (rep) for (const v of rep.scope) pk = Math.max(pk, Math.abs(v));
+        return { peak: pk, t: T.info().simTime, mode: T.info().mode };
     }""")
+    check(r['peak'] > 0.2, f"LFO plugged straight into Audio Out is audible (scope peak {r['peak']:.3f})")
+    check(r['t'] > 0.3 and r['mode'] == 'playing', f"transport runs ({r['t']:.2f}s, {r['mode']})")
 
-    phase('clear')
-    page.click('#clearWorkspaceMainPalette')
-    page.wait_for_timeout(400)
-    page.evaluate("""() => console.warn('NODES after clear', window.appModules.nodeManager.nodes.length,
-        'conns', window.appModules.connectionManager.connections.length,
-        'dom nodes', document.querySelectorAll('#workspace .node').length)""")
-    b.close()
-srv.shutdown()
+    r = page.evaluate("""async () => {
+        T.reset(); T.M.nodeManager.clearAllNodes();
+        const osc = T.add('oscillator', 50, 50), env = T.add('envelope', 50, 400), seq = T.add('beat_sequencer', 400, 450);
+        const vca = T.add('amplifier', 350, 50), flt = T.add('filter', 600, 50), dly = T.add('delay', 850, 50), rev = T.add('reverb', 1100, 50);
+        const comp = T.add('compressor', 1350, 50), out = T.add('audio_out', 1600, 50), lfo = T.add('lfo', 350, 300), map = T.add('map_range', 600, 350);
+        const grid = seq.state.gridData.map(r => [...r]); grid[0][0] = grid[0][4] = grid[0][8] = grid[0][12] = true;
+        seq.updateState({ gridData: grid, tempo: 140 });
+        T.link(seq, 'row0', env, 'gate'); T.link(osc, 'out', vca, 'in'); T.link(env, 'out', vca, 'cv');
+        T.link(vca, 'out', flt, 'in'); T.link(lfo, 'out', map, 'in'); map.updateState({ outMin: 300, outMax: 3000 });
+        T.link(map, 'out', flt, 'cutoff'); T.link(flt, 'out', dly, 'in'); T.link(dly, 'out', rev, 'in'); T.link(dly, 'outR', rev, 'inR');
+        T.link(rev, 'out', comp, 'in'); T.link(rev, 'outR', comp, 'inR'); T.link(comp, 'out', out, 'l'); T.link(comp, 'outR', out, 'r');
+        T.play();
+        await new Promise(r => setTimeout(r, 1500));
+        const rep = T.M.engineClient.getReport(out.id);
+        let pk = 0; for (const v of rep.scope) pk = Math.max(pk, Math.abs(v));
+        const cutPill = flt.internalElements.pills.cutoff.querySelector('.pill-slider');
+        return { peak: pk, cutoffDriven: cutPill.classList.contains('driven'), cutoffShown: cutPill.textContent, gr: T.out(comp, 'gr'), envOut: T.out(env, 'out') };
+    }""")
+    check(r['peak'] > 0.02, f"sequenced synth -> filter (LFO-mapped cutoff) -> delay -> reverb -> compressor is audible (peak {r['peak']:.3f})")
+    check(r['cutoffDriven'], f"wired cutoff slider shows the incoming value ({r['cutoffShown']})")
+    if shot: page.screenshot(path=shot.replace('.png', '_chain.png'))
 
-print('\n==== LOG ====')
-seen = {}
-for t, m in logs:
-    key = (t, m[:200])
-    seen[key] = seen.get(key, 0) + 1
-for (t, m), c in seen.items():
-    print(f'[{t}]{" x"+str(c) if c > 1 else ""} {m}')
+    # keyboard, momentary button, loop recorder buttons, harmonic synth
+    page.evaluate("T.reset(); T.M.nodeManager.clearAllNodes(); window.kb = T.add('keyboard_input', 40, 40); window.btn = T.add('input', 400, 40); btn.updateState({ momentary: true });")
+    page.wait_for_timeout(200)
+    page.mouse.click(900, 700)  # focus the page, not an input
+    page.keyboard.down('h'); page.wait_for_timeout(250)
+    k = page.evaluate("({ f: T.out(kb, 'freq'), g: T.out(kb, 'gate'), pressed: kb.internalElements.keys.h.classList.contains('pressed'), info: kb.internalElements.info.textContent })")
+    page.keyboard.up('h'); page.wait_for_timeout(250)
+    k['gUp'] = page.evaluate("T.out(kb, 'gate')")
+    check(abs(k['f'] - 440) < 0.01 and k['g'] == 1 and k['gUp'] == 0 and k['pressed'] and 'A4' in k['info'], f"keyboard: H plays A4 while held ({k})")
+    b = page.evaluate("(() => { const r = btn.internalElements.btn.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()")
+    page.mouse.move(b['x'], b['y']); page.mouse.down(); page.wait_for_timeout(200)
+    held = page.evaluate("T.out(btn, 'out')"); page.mouse.up(); page.wait_for_timeout(200)
+    check(held == 1 and page.evaluate("T.out(btn, 'out')") == 0, 'momentary button is 1 only while held')
+    r = page.evaluate("""async () => {
+        const lfo = T.add('lfo', 40, 400), lr = T.add('loop_recorder', 400, 300); lfo.updateState({ freq: 4, wave: 'TRIANGLE' }); T.link(lfo, 'out', lr, 'in');
+        T.play(); lr.internalElements.recBtn.click(); await new Promise(r => setTimeout(r, 600)); lr.internalElements.recBtn.click();
+        lr.internalElements.playBtn.click(); await new Promise(r => setTimeout(r, 400));
+        const rep = lr.internalElements.report, outV = T.out(lr, 'out');
+        const hs = T.add('harmonic_synth', 800, 300), ao = T.add('audio_out', 1150, 300); T.link(hs, 'out', ao, 'l');
+        await new Promise(r => setTimeout(r, 500)); const sc = T.M.engineClient.getReport(ao.id).scope; let pk = 0; for (const v of sc) pk = Math.max(pk, Math.abs(v));
+        T.pause(); return { len: rep?.len, play: rep?.play, overview: !!lr.internalElements.overview, outV, info: lr.internalElements.info.textContent, harmPeak: pk };
+    }""")
+    check(r['len'] and 0.45 < r['len'] < 0.75 and r['play'] and r['overview'] and 0 <= r['outV'] <= 1, f"loop recorder: Rec/Play buttons record a take and loop it ({r})")
+    check(r['harmPeak'] > 0.1, f"harmonic synth is audible (peak {r['harmPeak']:.3f})")
+
+    r = page.evaluate("""async () => {
+        const N = T.M.nodeManager.nodes, S = T.M.selectionManager;
+        S.clearSelection(); N.slice(0, 3).forEach(n => S.updateSelectionOnNodeClick(n.id, true));
+        S.copySelectedNodes(); S.pasteNodes();
+        const before = N.length; S.deleteSelectedNodes();
+        await T.settle(200);
+        return { before, after: T.M.nodeManager.nodes.length };
+    }""")
+    check(r['before'] - r['after'] == 3, f"copy/paste/delete ({r})")
+    check(page.evaluate("T.M.nodeManager.nodes.every(n => !n._removed)"), 'deleted nodes are gone from the patch')
+    r = page.evaluate("""async () => { T.reset(); await T.settle(200); return T.info(); }""")
+    check(r['mode'] == 'stopped' and r['simTime'] == 0 and r['maxReached'] == 0, f"reset ({r['mode']}, {r['simTime']})")
+    check(not errors(logs), f'no console errors {errors(logs)[:5]}')
+
+print('\nFAILED: ' + '; '.join(fails) if fails else '\nALL OK')
+sys.exit(1 if fails else 0)

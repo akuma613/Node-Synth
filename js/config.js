@@ -6,15 +6,11 @@ export const DATA_TYPE_GENERIC = 'generic';
 export const MAX_FLOAT_VALUE = 1e12;
 export const MIN_FLOAT_VALUE = -1e12;
 export const ZOOM_SENSITIVITY = 0.05;
-export const SCRIPT_PROCESSOR_BUFFER_SIZE = 1024;
-export const AUDIO_OUT_FFT_SIZE = 1024;
 export const SEQUENCER_MAX_ROWS = 16;
 export const SEQUENCER_MAX_COLS = 32;
 export const SEQUENCER_DEFAULT_ROWS = 4;
 export const SEQUENCER_DEFAULT_COLS = 8;
 export const SEQUENCER_DEFAULT_TEMPO = 120;
-export const FILTER_GRAPH_POINTS = 100;
-export const FILTER_GRAPH_HEIGHT = 60; // << ENSURE THIS IS EXPORTED AS A JS CONSTANT
 
 export const ENVELOPE_DEFAULT_ATTACK = 0.05; // seconds
 export const ENVELOPE_DEFAULT_DECAY = 0.1;   // seconds
@@ -81,17 +77,20 @@ export const GRID_DOT_SIZE = 1;
 export const BASE_GRID_SPACING = 20;
 
 
-/** 'General Logic' -> 'general' etc., used as data-category for colour-coding in CSS. */
-export function categorySlug(category) {
-   if (category === NODE_CATEGORIES.FLOAT) return 'float';
-   if (category === NODE_CATEGORIES.SIGNAL) return 'signal';
-   if (category === NODE_CATEGORIES.FLOW) return 'flow';
-   return 'general';
-}
-
+// Palette groups. Every port carries the same kind of value (a number per audio sample); the
+// category only groups nodes and colours their header stripe.
 export const NODE_CATEGORIES = {
-   GENERAL: "General Logic",
-   FLOAT: "Float & Math",
-   SIGNAL: "Signal & Audio", // Combined category for simplicity
-   FLOW: "Flow & Routing",
+   SOURCE: 'Sources',
+   CONTROL: 'Control & Time',
+   MATH: 'Math & Logic',
+   EFFECT: 'Effects',
+   MIX: 'Mix & Output',
+   FLOW: 'Flow & Routing',
 };
+export const CATEGORY_ORDER = [NODE_CATEGORIES.SOURCE, NODE_CATEGORIES.CONTROL, NODE_CATEGORIES.MATH,
+   NODE_CATEGORIES.EFFECT, NODE_CATEGORIES.MIX, NODE_CATEGORIES.FLOW];
+const CATEGORY_SLUGS = { Sources: 'source', 'Control & Time': 'control', 'Math & Logic': 'math',
+   Effects: 'effect', 'Mix & Output': 'mix', 'Flow & Routing': 'flow' };
+
+/** 'Effects' -> 'effect' etc., used as data-category for colour-coding in CSS. */
+export function categorySlug(category) { return CATEGORY_SLUGS[category] || 'math'; }

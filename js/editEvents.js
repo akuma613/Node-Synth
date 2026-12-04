@@ -1,9 +1,9 @@
 // js/editEvents.js — "the user changed the patch" notifications.
 //
 // Called from user-facing controls (uiBuilder helpers, pill drags, sequencer cells, keyboard node),
-// wiring changes and node add/remove. The transport listens so that, like Blender's simulation
-// cache, an edit made behind the end of the recorded timeline discards the recording after the
-// current time and simulation continues live from there.
+// wiring changes and node add/remove. The audio engine itself decides what invalidates the simulated
+// future (it compares settings and wiring); these notifications are for UI that wants to know a user
+// is editing (and for tests).
 // Kept dependency-free so any module can import it without creating import cycles.
 
 const listeners = new Set();

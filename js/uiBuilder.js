@@ -29,13 +29,15 @@ export function createParamHandle(node, paramKey) {
  * Returns the pill wrapper (call .updatePillValue(v) on it to sync from state).
  * Pass onChange to override the default `node.updateState({ [paramKey]: value })`.
  */
-export function createParamPillRow(node, contentEl, labelText, paramKey, initialValue, min, max, step, precision = 2, onChange = null) {
+export function createParamPillRow(node, contentEl, labelText, paramKey, initialValue, min, max, step, precision = 2, onChange = null, extra = {}) {
     const row = document.createElement('div');
     row.className = 'inline-controls pill-slider-container-row';
     row.appendChild(createParamHandle(node, paramKey));
+    const commit = onChange || ((newValue) => node.updateState({ [paramKey]: newValue }));
     const pill = createPillSlider({
         labelText, initialValue, min, max, step, valuePrecision: precision,
-        onChange: onChange || ((newValue) => node.updateState({ [paramKey]: newValue })),
+        onChange: commit, onInput: commit, // live while dragging, so you hear the change
+        ...extra,
     });
     row.appendChild(pill);
     contentEl.appendChild(row);
@@ -292,11 +294,19 @@ export function createPillSlider(options) {
             if (!didDragMove && Math.abs(dx) < 3) return; // Ignore jitter so a plain click still edits
             if (!didDragMove) notifyUserEdit('pill-drag');
             didDragMove = true;
-            let sensitivityFactor = options.step || 0.01; 
-            if (options.max !== undefined && options.min !== undefined && (options.max - options.min) > 0) {
-                sensitivityFactor = (options.max - options.min) / 200; 
+            let newValue;
+            if (options.log && options.min > 0 && options.max > options.min) {
+                // logarithmic: equal drag distance = equal ratio (frequencies, times): 80 px per ×10
+                const start = Math.log(Math.min(options.max, Math.max(options.min, dragStartValue)));
+                newValue = Math.exp(start + (dx * Math.LN10) / 80);
+            } else {
+                let sensitivityFactor = options.step || 0.01;
+                if (options.max !== undefined && options.min !== undefined && (options.max - options.min) > 0) {
+                    sensitivityFactor = (options.max - options.min) / 200;
+                }
+                newValue = dragStartValue + (dx * sensitivityFactor);
             }
-            let newValue = dragStartValue + (dx * sensitivityFactor);
+            if (options.step && !options.log) newValue = Math.round(newValue / options.step) * options.step;
             // During drag, directly update numeric value and clear lastCommittedText hint if values diverge
             lastCommittedText = String(newValue.toFixed(precision)); // Update text to reflect dragged value
             updateValue(newValue, false); 
@@ -314,6 +324,16 @@ export function createPillSlider(options) {
         document.addEventListener('mouseup', handleMouseUp);
     });
     
+    // A wired input: show the value arriving on the wire (the pill's own value is used when unwired).
+    let driven = false;
+    pillWrapper.setDriven = (v) => {
+        const isDriven = typeof v === 'number' && Number.isFinite(v);
+        if (isDriven !== driven) { driven = isDriven; pillElement.classList.toggle('driven', driven); }
+        if (isEditing) return;
+        if (driven) valueDisplayElement.textContent = formatDriven(v, precision);
+        else if (!isDragging) valueDisplayElement.textContent = currentValue.toFixed(precision);
+    };
+
     pillWrapper.updatePillValue = (val, textRepresentation = null) => {
         if (!isEditing && !isDragging) {
             if (textRepresentation !== null) {
@@ -327,6 +347,13 @@ export function createPillSlider(options) {
     return pillWrapper;
 }
 
+
+function formatDriven(v, precision) {
+    const a = Math.abs(v);
+    if (a >= 10000) return v.toFixed(0);
+    if (a > 0 && a < 0.001) return v.toExponential(1);
+    return v.toFixed(Math.max(precision, a < 1 ? 3 : precision));
+}
 
 export function createCurveEditor(options) {
     const {

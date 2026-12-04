@@ -2,11 +2,10 @@
 
 import { getBezierPath, findNodeById } from './utils.js';
 import { workspaceContainer, connectionsSvg } from './main.js'; // Assuming these are correctly exported from main.js
-import { triggerEvaluation } from './evaluationEngine.js';
-import { DATA_TYPE_BOOLEAN, DATA_TYPE_FLOAT, DATA_TYPE_SIGNAL, DATA_TYPE_GENERIC } from './config.js';
+import { scheduleGraphSync } from './engineClient.js';
+import { DATA_TYPE_BOOLEAN, DATA_TYPE_GENERIC } from './config.js';
 import { notifyUserEdit } from './editEvents.js';
 import * as zipTies from './zipTies.js';
-// getAudioContext is not directly used here, but node instances might use it.
 
 export let connections = [];
 let pendingConnection = null;
@@ -36,17 +35,6 @@ export function deleteSelectedConnection() {
 }
 
 export function isConnectionPending() { return !!pendingConnection; }
-
-/**
- * Returns the Web Audio node that a SIGNAL input handle feeds into.
- * Declared per handle in nodeDefinitions via `audioTarget: '<property on node instance>'`,
- * e.g. { name: 'Signal', dataType: DATA_TYPE_SIGNAL, audioTarget: 'gainNode' }.
- * New audio nodes only need that one field; nothing in this file has to change.
- */
-function resolveAudioInputTarget(nodeInstance, inputHandle) {
-    if (!nodeInstance || !inputHandle?.audioTarget) return null;
-    return nodeInstance[inputHandle.audioTarget] || null;
-}
 
 export function startConnectionDrawing(fromHandleObj) {
     // If connecting from an input that doesn't accept multiple, remove existing connection first
@@ -114,26 +102,20 @@ export function finaliseConnection(targetElement) {
                     outputH_obj = toH_obj; inputH_obj = fromH_obj;
                 }
 
-                if (outputH_obj && inputH_obj && outputH_obj.nodeId !== inputH_obj.nodeId) {
+                if (outputH_obj && inputH_obj) { // a node may feed itself: loops read the previous sample
                     if (connections.find(c => c.fromHandle === outputH_obj.id && c.toHandle === inputH_obj.id)) {
-                        triggerEvaluation(); return; // exactly this wire already exists: nothing to do
+                        return; // exactly this wire already exists: nothing to do
                     }
                     // Dropping onto an input that already has a wire replaces it (unless the input
-                    // accepts several wires, e.g. Signal Adder). Outputs can always feed many inputs.
+                    // accepts several wires, e.g. Mixer inputs; they are summed). Outputs can always feed many inputs.
                     if (!inputH_obj.acceptsMultiple) {
                         connections.filter(c => c.toHandle === inputH_obj.id).forEach(c => removeConnectionById(c.id));
                     }
                     createConnection(outputH_obj, inputH_obj);
-                } else if (outputH_obj && inputH_obj && outputH_obj.nodeId === inputH_obj.nodeId) {
-                    console.warn("Cannot connect a node to itself through its own handles.");
-                    triggerEvaluation();
-                } else {
-                    // console.warn("Invalid handle types for connection (e.g. input to input).");
-                    triggerEvaluation();
-                }
-            } else { triggerEvaluation(); /* Target handle not found on node instance */ }
-        } else { triggerEvaluation(); /* Target node not found */ }
-    } else { triggerEvaluation(); /* Target element is not a handle */ }
+                } // input-to-input or output-to-output: ignore
+            }
+        }
+    }
 }
 
 export function cancelPendingConnection() {
@@ -147,15 +129,11 @@ function createConnection(outputHandleObj, inputHandleObj) {
     const connId = `conn-${outputHandleObj.id}-${inputHandleObj.id}`;
     let connectionDataType = outputHandleObj.dataType;
 
-    // Determine connection data type, promoting generic if one handle is specific
+    // Every wire carries the same thing (a number per audio sample), so any output connects to any
+    // input. The type only picks the wire's colour: the source's kind, else the target's.
     if (outputHandleObj.dataType === DATA_TYPE_GENERIC && inputHandleObj.dataType !== DATA_TYPE_GENERIC) {
         connectionDataType = inputHandleObj.dataType;
-    } else if (inputHandleObj.dataType === DATA_TYPE_GENERIC && outputHandleObj.dataType !== DATA_TYPE_GENERIC) {
-        connectionDataType = outputHandleObj.dataType;
-    } else if (outputHandleObj.dataType === DATA_TYPE_GENERIC && inputHandleObj.dataType === DATA_TYPE_GENERIC) {
-        connectionDataType = DATA_TYPE_BOOLEAN; // Default for generic-to-generic
     }
-    // If data types are compatible but different (e.g. float to boolean), evaluation engine handles coercion.
 
     notifyUserEdit('connect');
     const connection = {
@@ -176,38 +154,6 @@ function createConnection(outputHandleObj, inputHandleObj) {
     if (connectionsSvg) { connectionsSvg.appendChild(connection.pathElement); connectionsSvg.appendChild(connection.hitElement); zipTies.bringToFront(); }
     connections.push(connection);
 
-    const fromNodeInstance = findNodeById(outputHandleObj.nodeId);
-    const toNodeInstance = findNodeById(inputHandleObj.nodeId);
-
-    // Handle Web Audio API connections for SIGNAL types
-    if (fromNodeInstance?.audioNode && toNodeInstance && outputHandleObj.dataType === DATA_TYPE_SIGNAL) {
-        const sourceAudioInterface = fromNodeInstance.audioNode; // The main audio output of the source node
-        let targetAudioInterface = null;
-
-        if (inputHandleObj.dataType === DATA_TYPE_SIGNAL) {
-            targetAudioInterface = resolveAudioInputTarget(toNodeInstance, inputHandleObj);
-        }
-
-        if (sourceAudioInterface && targetAudioInterface) {
-            try {
-                // console.log(`CONNECTING Web Audio: ${fromNodeInstance.type}.${outputHandleObj.name} -> ${toNodeInstance.type}.${inputHandleObj.name}`);
-                sourceAudioInterface.connect(targetAudioInterface);
-            } catch (e) {
-                console.error("Web Audio connection error:", e, {
-                    from: `${fromNodeInstance.type}.${outputHandleObj.name}`, to: `${toNodeInstance.type}.${inputHandleObj.name}`,
-                    sourceAudioInterface, targetAudioInterface
-                });
-            }
-        } else if (outputHandleObj.dataType === DATA_TYPE_SIGNAL && inputHandleObj.dataType === DATA_TYPE_SIGNAL) {
-            console.warn("Web Audio signal connection: Source or Target Audio Interface not identified.", {
-                fromNode: fromNodeInstance.type, toNode: toNodeInstance.type,
-                fromHandle: outputHandleObj.name, toHandle: inputHandleObj.name,
-                sourceAudioNode: sourceAudioInterface, resolvedTargetAudioInterface: targetAudioInterface,
-                inputHandleInternalId: inputHandleObj._internalId
-            });
-        }
-    }
-
     updateConnectionPath(connection);
     updateConnectionStyle(connection);
     const hit = connection.hitElement;
@@ -219,7 +165,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
         window.appModules?.selectionManager?.clearSelection(); // so Delete removes only the wire
         selectConnection(connection.id);
     });
-    triggerEvaluation(); // Evaluate after new connection
+    scheduleGraphSync();
 }
 
 export function removeConnectionById(connId) {
@@ -231,52 +177,13 @@ export function removeConnectionById(connId) {
         if (conn.hitElement?.parentNode) conn.hitElement.remove();
         if (selectedConnectionId === connId) selectedConnectionId = null;
 
-        const fromNodeInstance = findNodeById(conn.fromNode);
         const toNodeInstance = findNodeById(conn.toNode);
-        const fromHandleObj = fromNodeInstance?.outputs.find(h => h.id === conn.fromHandle);
         const toHandleObj = toNodeInstance?.inputs.find(h => h.id === conn.toHandle);
-
-        // Handle Web Audio API disconnections
-        if (fromNodeInstance?.audioNode && toNodeInstance && fromHandleObj?.dataType === DATA_TYPE_SIGNAL && toHandleObj) {
-            const sourceAudioInterface = fromNodeInstance.audioNode;
-            let targetAudioInterface = null;
-
-            if (toHandleObj.dataType === DATA_TYPE_SIGNAL) {
-                targetAudioInterface = resolveAudioInputTarget(toNodeInstance, toHandleObj);
-            }
-
-            if (sourceAudioInterface && targetAudioInterface) {
-                try {
-                    // console.log(`DISCONNECTING Web Audio: ${fromNodeInstance.type}.${fromHandleObj.name} from ${toNodeInstance.type}.${toHandleObj.name}`);
-                    sourceAudioInterface.disconnect(targetAudioInterface);
-                } catch (e) {
-                    // This error can often be ignored if the connection was already severed or didn't fully form.
-                    // console.warn("Web Audio disconnection error (might be benign):", e, {from: fromNodeInstance.type, to: toNodeInstance.type});
-                }
-            } else if (fromHandleObj.dataType === DATA_TYPE_SIGNAL && toHandleObj?.dataType === DATA_TYPE_SIGNAL) {
-                // If a specific target wasn't found, log a warning.
-                // A general `sourceAudioInterface.disconnect()` could be called, but it might break other valid connections from the same source.
-                console.warn("Web Audio signal disconnection: Target Audio Interface not identified for precise disconnect.", {
-                    fromNode: fromNodeInstance.type, toNode: toNodeInstance.type,
-                    fromHandle: fromHandleObj.name, toHandle: toHandleObj?.name,
-                    sourceAudioNode: sourceAudioInterface, resolvedTargetAudioInterface: targetAudioInterface,
-                    inputHandleInternalId: toHandleObj?._internalId
-                });
-            }
-        }
-
-        // Reset value of the input handle that was disconnected (if not a signal)
-        if (toNodeInstance && toHandleObj && toHandleObj.dataType !== DATA_TYPE_SIGNAL) {
-            toHandleObj.value = undefined;
-            // Update visual style if applicable (e.g., boolean handle color)
-            if (typeof toNodeInstance.updateHandleBooleanStyle === 'function') {
-                toNodeInstance.updateHandleBooleanStyle(toHandleObj);
-            }
-        }
+        if (toHandleObj) { toHandleObj.value = undefined; toNodeInstance.updateHandleBooleanStyle?.(toHandleObj); }
 
         connections.splice(index, 1);
         zipTies.onConnectionRemoved(connId);
-        triggerEvaluation(); // Re-evaluate after connection removal
+        scheduleGraphSync();
     }
 }
 
@@ -300,7 +207,7 @@ export function disconnectAndRemoveHandle(node, handleId) {
         console.warn(`Attempted to disconnect/remove non-existent handle ${handleId} from node ${node.id}`);
         return;
     }
-    removeConnectionsForHandle(handleId); // Clean up logical connections and Web Audio connections
+    removeConnectionsForHandle(handleId);
 
     // Remove the handle's UI element (wrapper) from the DOM
     if (handleToRemove.wrapperElement?.parentNode) {
@@ -395,7 +302,7 @@ export function updateConnectionStyle(connection) {
 
     // Ensure connection.dataType reflects the source handle's current dataType
     // This is important if a handle's type can change dynamically.
-    if (connection.dataType !== fromHandle.dataType) {
+    if (fromHandle.dataType !== DATA_TYPE_GENERIC && connection.dataType !== fromHandle.dataType) {
         connection.dataType = fromHandle.dataType;
     }
 
@@ -407,14 +314,9 @@ export function updateConnectionStyle(connection) {
 
     // Special styling for boolean connections based on source value
     if (connection.dataType === DATA_TYPE_BOOLEAN) {
-        const sourceValue = fromNode.getOutputValue(fromHandle.id); // Get current value
-        if (sourceValue === 1 || sourceValue === true) {
-            connection.pathElement.classList.add('connection-true');
-        } else if (sourceValue === 0 || sourceValue === false) {
-            connection.pathElement.classList.add('connection-false');
-        }
+        const v = fromNode.getOutputValue(fromHandle.id);
+        if (typeof v === 'number') connection.pathElement.classList.add(v >= 0.5 ? 'connection-true' : 'connection-false');
     }
-    // Could add similar logic for other data types if needed (e.g., signal active/inactive based on worklet state)
 }
 
 export function clearAllConnections() {

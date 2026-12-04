@@ -1,6 +1,9 @@
 # Node-Synth
 
-A browser-based, node-graph logic & audio synthesizer. Drag nodes from the palette, wire outputs to inputs, and build logic circuits, modulation chains and Web Audio patches.
+A browser-based, node-graph synthesizer that works like a patch-cable modular. Drag nodes from the palette and
+wire outputs to inputs. **Every wire carries the same thing: a number updated every audio sample.** An LFO, a
+sequencer gate, a maths result and an oscillator are all just signals, so anything plugs into anything: an LFO
+straight into Audio Out, an oscillator into a filter's cutoff, audio into a logic gate, a node into itself.
 
 ## Running locally
 ES modules and AudioWorklets need to be served over HTTP (not opened as `file://`):
@@ -9,122 +12,136 @@ ES modules and AudioWorklets need to be served over HTTP (not opened as `file://
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. Browsers start audio only after a click or key press; patches still evaluate
+(values show on nodes) before that.
 
-## Themes
-Pick a theme at the bottom of the node palette (Monokai, Midnight, Daylight); the choice is remembered.
-All colours are role-based CSS custom properties defined per theme at the top of `style.css`
-(`--bg`, `--surface`, `--control`, `--text`, `--accent`, `--type-float`, `--cat-signal`, ...).
-To add a theme, copy one `:root[data-theme="..."]` block, change the values, and add it to `THEMES`
-in `js/theme.js`. Canvas drawing reads the same tokens through `MONOKAI` in `js/config.js` (refreshed
-on every switch), so use `MONOKAI.X` at draw time, or `var(--token)` in inline styles, never hex values.
-Nodes with canvases that only redraw on demand can define `onThemeChange(node)`.
+## How it works: one per-sample engine
+`js/dsp/engine.worklet.js` is the whole simulation. It runs in an AudioWorklet and, for every sample:
 
-## Deploying (cache-busting)
-GitHub Pages lets browsers cache files for ~10 minutes, which can mix old and new modules right after a
-deploy. `index.html` therefore loads everything through an import map with content hashes. **After changing
-anything in `js/` or `style.css`, run this before committing:**
+1. runs the nodes in dependency order (sources before the nodes that read them);
+2. gives each input the value on its wire. Several wires into one input are **summed**; an unwired input uses
+   the node's slider value, smoothed for audio parameters so moves don't click;
+3. reads a wire that closes a loop from the previous sample, so **feedback works** (one-sample delay);
+4. sends Audio Out's L/R to the master bus, which removes DC and soft-limits above −1 dB.
 
-```
-python3 tools/stamp_versions.py
-```
+About 60 times a second it posts **telemetry** to the page: every output's current value, a 240 Hz series for
+plots, and small per-node reports (scope buffers, recorder overviews). `js/engineClient.js` is the page side:
+it sends the patch and setting changes, and receives the telemetry. Sliders on wired inputs show the value
+arriving on the wire (dashed outline).
 
-The palette footer shows the build id (`build xxxxxxxx`) so you can confirm which version a browser is running.
+Port colours are hints only: purple = audio, yellow = control, blue = gate/trigger (high when ≥ 0.5),
+grey = anything.
 
-## Layout
-- `index.html`, `style.css` – page shell and styles
-- `js/main.js` – startup, palette, module wiring
-- `js/nodeDefinitions.js` – every node type (UI, handles, evaluate/animate hooks)
-- `js/Node.js`, `js/nodeFactory.js`, `js/nodeManager.js` – node instances
-- `js/connectionManager.js`, `js/evaluationEngine.js` – wiring and value propagation
-- `js/audioManager.js`, `js/audio-worklet-processors.js` – Web Audio context and custom processors
+## Nodes
+| Group | Nodes |
+|---|---|
+| Sources | Oscillator (PolyBLEP saw/square + pulse width, PolyBLAMP triangle, sine; FM, sync), Noise (white/pink/brown), Harmonic Synth (16-partial additive, drawn with a curve), LFO (6 shapes, 0..1 and ±1 outputs, up to audio rate), Keyboard (computer keys, Z/X octave), Number / Note, Toggle / Button |
+| Control & Time | Envelope (ADSR, gate/trigger modes, exponential/linear/smooth curves, click-free retrigger), Beat Sequencer, Random Walk, Sample & Hold, Glide / Slew, Envelope Follower, Change → Gate, Loop Recorder (full-rate, 60 s) |
+| Math & Logic | Math (incl. MUL as ring-mod/VCA, comparisons), Map Range, Quantize (step or musical scale), Piano Key → Freq, Logic Gate, Latch, Switch |
+| Effects | Filter (zero-delay-feedback state-variable: LP/HP/BP/notch, resonance, drive), 3-band EQ (RBJ biquads), Delay (stereo, ping-pong, damping, tape-style time changes), Reverb (Dattorro plate), Chorus / Flanger, Distortion (anti-aliased tanh / hard clip / wavefolder / tube), Compressor (soft knee, sidechain, GR output), Bitcrusher |
+| Mix & Output | VCA, Mixer (4 ch), Panner (equal power), Audio Out (stereo, scope, spectrum, meter), Value Display, Graph Plotter |
+| Flow & Routing | Send / Receive (wireless, audio too), Selector (N → 1), Router (1 → N) |
+
+Stereo effects take **In L** and optional **In R** (R follows L when unwired) and give **Out L / Out R**.
+Hover a palette entry for a description of each node.
 
 ## Adding a node
-Each node type is an entry in `nodeDefinitions` (`js/nodeDefinitions.js`). Conventions:
+A node is a **kernel** (DSP, in `js/dsp/engine.worklet.js`) plus a **UI definition** (in `js/nodes/*.js`,
+listed in `js/nodeDefinitions.js`). The kernel:
 
-- **Inputs with a slider/button** (`paramKey` on the handle) need their connection dot created in `buildUI`.
-  Use the shared helpers from `js/uiBuilder.js`:
-  - `createParamPillRow(node, contentEl, label, paramKey, value, min, max, step, precision)` → slider row with a dot
-  - `createParamButtonRow(node, contentEl, paramKey, textFn, onClick)` → button row with a dot
-  - `createControlRow(contentEl, label, control)` → label + control row with no dot (returns the control; the row is `control.parentElement`)
-- **Plain inputs** (no `paramKey`) get their dot and label created automatically.
-- **Audio (signal) inputs** declare where incoming audio connects with `audioTarget`, naming a property on the node instance:
-  `{ name: 'Signal', dataType: DATA_TYPE_SIGNAL, audioTarget: 'gainNode' }`. Signal *outputs* use `node.audioNode`.
-  Nothing in `connectionManager.js` needs editing.
+```js
+K('my_gain', {
+    ins: ['in', 'gain'], outs: ['out'],      // port keys
+    smooth: ['gain'],                        // unwired slider values to de-zipper
+    defaults: { gain: 1 },
+    init: (nd, c) => ({}),                   // per-node state: numbers / typed arrays (snapshotted for the timeline)
+    tick(st, i, o, nd, c) { o[0] = i[0] * i[1]; },   // one sample: inputs i[], outputs o[]
+});
+```
+
+Use `rnd(st)` (seeded per node and per run) instead of `Math.random()` so runs replay identically.
+`nd.p` holds the node's settings (selects, toggles); list the ones that matter in `params`. The UI, with
+`defineNode` from `js/nodes/kit.js`:
+
+```js
+export const my_gain = defineNode({
+    title: 'My Gain', category: NODE_CATEGORIES.MIX, dsp: 'my_gain',
+    outputs: [{ key: 'out', name: 'Out', type: 'signal' }],
+    inputs:  [{ key: 'in', name: 'In', type: 'signal', multi: true }],          // ports without a control
+    params:  [{ key: 'gain', label: 'Gain', min: 0, max: 4, default: 1 }],      // slider + input port
+    options: [{ key: 'mode', label: 'Mode', kind: 'select', options: ['A', 'B'], default: 'A' }],
+});
+```
+
+Port keys must match the kernel's `ins` / `outs`. Optional hooks: `header`/`build` (custom UI),
+`onTelemetry(node, tels)`, `display(node)`, `onState`, `onTheme`. Read live values with `out(node, key)` or
+`eff(node, key)` (the wired value, else the slider's). Add `log: true` to frequency/time sliders.
+Run `node tests/dsp/engine.test.mjs` to unit-test kernels.
 
 ## Simulation transport & timeline (Blender-style)
-The timeline docked at the bottom of the workspace controls one simulation clock (`js/transport.js`, UI in `js/transportBar.js`):
+The engine owns simulation time; `js/transport.js` mirrors it and `js/transportBar.js` draws the timeline.
 
-- **Play / Pause** (Space). Time-based nodes only advance while playing; audio only runs while playing.
-- **Fixed-rate simulation**: the simulation steps at exactly 120 Hz (`SIM_STEP` in `transport.js`), running several
-  steps per display frame when frames are slow. Recorded data is evenly sampled and runs are reproducible
-  regardless of the machine's frame rate.
+- **Play / Pause** (Space). The engine keeps running while paused, but outputs silence and doesn't advance
+  time; editing while paused still shows the new values on the nodes.
 - **Scale**: the ruler spans 0 → the furthest time simulated so far (at least 5 s). It stretches as a run goes
   further and is kept when you rewind. Only **Reset** shrinks it.
-- **Cache**: every live frame is recorded (purple bar). ←/→ step one frame, Home/End (or Shift+←/→) jump to start/end.
-- **Navigating the timeline**: click in the track to jump; drag on the ruler or the playhead to scrub.
-  Pinch (trackpad or touch), Ctrl+wheel or the mouse wheel zooms around the pointer; drag in the track,
-  middle-mouse drag, horizontal swipe or Shift+wheel pans. Double-click or **Fit** shows the whole run again.
-  While zoomed in, the view follows the playhead during playback; a yellow strip shows where you are.
-- **Replay**: pressing Play at an earlier point replays the recorded run (status REPLAY, blue playhead), then
-  continues simulating live (status LIVE, green playhead) once it passes the end of the cache.
-- **Edits invalidate the future**: changing a control, wiring, or adding/removing nodes while behind the end of
-  the cache discards the cache after the current time (shown as a grey dotted "stale" span; the scale is kept)
-  and simulation continues live from there.
-- **Reset** returns to t = 0: time-varying values go back to their starting values (random nodes roll new
-  values), the cache and scale are cleared. Settings you changed are kept.
-- **Offset** (LFO: fraction of a cycle; Random Value: fraction of a beat; Beat Sequencer: steps) sets where a
-  node starts when Play begins from Reset, so nodes run in sync unless deliberately offset.
+- **Cache**: while running at the front, the engine snapshots every node's state (every 0.1 s, thinned to stay
+  within a memory budget). Scrubbing restores the nearest snapshot and re-simulates silently to the exact
+  sample. ←/→ step 1/60 s (→ past the end simulates), Home/End jump to start/end.
+- **Navigating**: click the track to jump, drag the ruler or playhead to scrub. Pinch, Ctrl+wheel or the wheel
+  zooms; drag, middle-mouse or Shift+wheel pans; double-click or **Fit** shows the whole run.
+- **Replay**: Play at an earlier point re-simulates (status REPLAY). Runs are deterministic, so it plays the
+  same as before, then continues live past the end.
+- **Edits invalidate the future**: changing a setting or the wiring behind the end discards what was simulated
+  after now (grey dotted "stale" span; the scale is kept).
+- **Reset** returns to t = 0: every node restarts, random nodes reseed, the cache and scale are cleared.
+  Settings are kept.
+- **Offsets** (LFO phase, Random Walk start, Sequencer start step) set where a node starts at t = 0.
 
-User-facing controls report edits through `notifyUserEdit()` (`js/editEvents.js`); the uiBuilder helpers
-already do this. Custom controls in a node should call it too.
-
-Making a node time-based (fields on its definition):
-```js
-timeBased: true,                       // onAnimate(node, simTime, dt) runs only while playing, once per 1/120 s step
-timeState: ['phase', 'outputValue'],   // values that change over time: recorded, restored on scrub, reset to defaultState on Reset
-onTransportReset(node) { ... },        // optional extra work on Reset (apply offset, roll new random values)
-```
-Use `getSimTime()` from `transport.js` for "now" outside `onAnimate`. Integrate with `dt`
-(e.g. `phase += rate * dt`) rather than reading wall-clock time, so runs are reproducible.
+## Themes
+Pick a theme at the bottom of the palette (Monokai, Midnight, Daylight); the choice is remembered. Colours are
+CSS custom properties per theme at the top of `style.css`; canvas code reads them through `MONOKAI` in
+`js/config.js` (refreshed on every switch).
 
 ## Zip ties (tidying large networks)
 Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https://github.com/danielmoreink/Zip-ties-for-Blender):
 
 | Action | How |
 |---|---|
-| Tie wires | Hold **Z** and drag a line across 2+ wires (the strap appears along your line) |
+| Tie wires | Hold **Z** and drag a line across 2+ wires |
 | Remove a tie | Hold **Z** and drag across its strap, double-click it, or select it and press **X** / Delete |
-| Move | Drag the strap (selected ties move together); ties also travel with a dragged node selection that contains both ends of their wires |
+| Move | Drag the strap; ties also travel with a dragged selection containing both ends of their wires |
 | Select | Click; Shift/Ctrl/Cmd-click toggles; Escape deselects |
 | Rotate / spacing | **R** / Shift+R rotates 15° (Alt: 5°); **S** / Shift+S widens / narrows |
 | Name, colour | Right-click the strap |
 
-Ties are purely visual: connections and values are unchanged. Deleting a wire removes it from its ties;
-a tie with no wires left disappears. Copy/paste does not copy ties.
+## Selecting, moving, wiring
+Click a node to select it; Shift/Ctrl/Cmd-click adds; Ctrl/Cmd+A selects all; drag to move the selection.
+Hover a wire to highlight it, click to select it, Delete removes it. Dropping a wire on a connected input
+replaces the old wire (Mixer and effect inputs accept several, which are summed).
 
-## Flow & Routing nodes
-- **Send / Receive**: wireless links by channel name (case-insensitive). Carries values (Value) and audio
-  (Signal) to every Receive on the same channel; status lines show the link. Several Sends on one channel:
-  the first is used and the others are flagged.
-- **Selector (N → 1)**: outputs the input chosen by Index (2–8 inputs, active input highlighted).
-- **Router (1 → N)**: sends the input to the output chosen by Index; the other outputs give 0.
+## Deploying (cache-busting)
+`index.html` loads every module (including `js/nodes/` and the worklet) through an import map with content
+hashes. **After changing anything in `js/` or `style.css`, run before committing:**
 
-## Selecting and moving nodes
-Click a node to select it; Shift-, Ctrl- or Cmd-click adds/removes nodes; Ctrl/Cmd+A selects all.
-Drag any selected node to move the whole selection together (it keeps its shape at the workspace edge).
-A click without dragging on a node in the selection selects just that node.
+```
+python3 tools/stamp_versions.py
+```
 
-## Wires
-Hover a wire to highlight it, click to select it (orange), then press Delete/Backspace to remove it.
-Escape or clicking elsewhere deselects. Dropping a wire onto an input that is already connected replaces the old
-wire (inputs that accept several wires, like Signal Adder, add instead); outputs can always feed many inputs.
+The palette footer shows the build id so you can confirm which version a browser runs.
+
+## Layout
+- `js/dsp/engine.worklet.js`: the engine (graph, per-sample loop, transport/snapshots, all DSP kernels)
+- `js/engineClient.js`: page ↔ engine bridge; `js/transport.js`, `js/transportBar.js`: timeline
+- `js/nodes/*.js`: node UIs (`kit.js` = `defineNode` + helpers); `js/nodeDefinitions.js`: palette order
+- `js/Node.js`, `js/nodeManager.js`, `js/connectionManager.js`, `js/zipTies.js`: patch editing
+- `js/uiBuilder.js`: sliders, selects, curve editor
 
 ## Tests
-`tests/` has headless-Chrome checks (Python + Playwright):
-`python3 tests/smoke.py .` (create/wire/copy/delete every node), `tests/fuzz.py .` (operate every control,
-verify audio reaches Audio Out for each audio node), `tests/perf.py .`, `tests/shot.py . out.png type1,type2`,
-`tests/transport_test.py .` (wire selection, sync/offsets, pause, rewind accuracy, reset),
-`tests/timeline_test.py .` (scale growth/preservation, replay exactness, edit invalidation, scrubbing, keys),
-`tests/zoom_test.py .` (pinch/wheel zoom, drag/swipe/middle-mouse pan, touch pinch, follow, fit),
-`tests/zip_test.py .` (zip ties), `tests/flow_test.py .` (Send/Receive, Selector, Router).
+- `node tests/dsp/engine.test.mjs`: engine unit tests (aliasing, filter/EQ response vs analytic, feedback, envelope,
+  sequencer timing, delay/reverb/compressor/distortion behaviour, deterministic seek, snapshot budget, speed).
+- Headless Chrome (`python3 -I tests/<name>.py .`): `smoke` (every node; LFO → Audio Out; a full effects chain),
+  `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
+  `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
+  `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
+  `theme_switch_test`; `shot_engine . out [theme]` screenshots a demo patch.
