@@ -884,6 +884,9 @@ export class Engine {
         this.playing = false;
         this.pausing = false;
         this.stopped = true;      // at t = 0 with nothing simulated
+        this.record = true;       // Record off: playing runs the patch live without moving the timeline or caching
+        this.liveN = 0;           // samples run with Record off (time base for live plots)
+        this.liveDirty = false;   // state was advanced live since the last seek/reset (diverges from the cache)
         this.snaps = [];
         this.snapBytes = 0;
         this.snapEvery = Math.round(SNAP_SECONDS * sr);
@@ -921,6 +924,7 @@ export class Engine {
             case 'reset': this.reset(); break;
             case 'seek': this.seek(v); break;
             case 'step': this.step(v); break;
+            case 'record': this.setRecord(!!v); break;
         }
     }
 
@@ -1035,7 +1039,7 @@ export class Engine {
 
     onRelevantParam(nd) {
         this.invalidate();
-        if (this.stopped && !this.playing) { // nothing simulated yet: starting state follows the settings
+        if (this.stopped && !this.playing && !this.liveDirty) { // nothing simulated yet: starting state follows the settings
             nd.st = nd.k.init(nd, this.c);
             if (nd.pv && nd.pt) nd.pv.set(nd.pt);
             if (this.pausePoint) { const e = this.pausePoint.m.get(nd.id); if (e) e.st = cloneSt(nd.st); }
@@ -1132,16 +1136,42 @@ export class Engine {
         }
     }
 
-    play() {
-        if (this.playing && !this.pausing) return;
-        if (this.needRestore && this.pausePoint) this.restore(this.pausePoint);
-        this.needRestore = false;
+    /** Record on: playing advances the timeline and caches (Blender-like). Off: the patch runs live, time stays put. */
+    setRecord(on) {
+        if (on === this.record) return;
+        this.flushSeries();
+        this.record = on;
+        if (on && this.playing) this.beginRecording();
+        this.postTel();
+    }
+
+    /** Recording continues from the current state: if it was advanced live, what was cached after now no longer follows. */
+    beginRecording() {
+        if (this.liveDirty) { this.invalidate(); this.liveDirty = false; }
         if (this.stopped) {
             this.snaps = [this.capture()];
             this.snapBytes = this.snaps[0].bytes;
             this.cacheEnd = 0;
+            this.stopped = false;
         }
-        this.stopped = false;
+    }
+
+    /** One sample with Record off: the patch runs but simulation time does not advance and nothing is cached. */
+    advanceLive() {
+        this.tick();
+        this.liveN++;
+        this.liveDirty = true;
+        if (this.seriesOn && this.liveN % this.seriesStep === 0) {
+            this.series.n.push(this.liveN);
+            this.series.data.push(this.vals.slice());
+        }
+    }
+
+    play() {
+        if (this.playing && !this.pausing) return;
+        if (this.needRestore && this.pausePoint) this.restore(this.pausePoint);
+        this.needRestore = false;
+        if (this.record) this.beginRecording();
         this.playing = true;
         this.pausing = false;
         // (no telemetry here: the restored start point's outputs predate its first tick; the first
@@ -1168,6 +1198,7 @@ export class Engine {
         this.snaps = []; this.snapBytes = 0; this.snapEvery = Math.round(SNAP_SECONDS * this.sr);
         this.c.seed++;
         this.fade = 0;
+        this.liveN = 0; this.liveDirty = false;
         for (const nd of this.nodes.values()) { nd.st = nd.k.init(nd, this.c); nd.pv.set(nd.pt); nd.o.fill(0); }
         this.series = { n: [], data: [] };
         this.pausePoint = this.capture();
@@ -1182,7 +1213,8 @@ export class Engine {
         let s = this.snaps[0];
         for (const x of this.snaps) { if (x.n <= target) s = x; else break; }
         // already between that snapshot and the target, moving forward: just continue
-        if (!(this.n <= target && this.n >= s.n && !this.needRestore)) this.restore(s);
+        if (!(this.n <= target && this.n >= s.n && !this.needRestore && !this.liveDirty)) this.restore(s);
+        this.liveDirty = false;
         this.needRestore = false;
         this.flushSeries();
         while (this.n < target) this.advance(false);
@@ -1196,7 +1228,7 @@ export class Engine {
         const target = Math.max(0, Math.round((this.n / this.sr + dt) * this.sr));
         if (target <= this.cacheEnd) { this.seek(target / this.sr); return; }
         if (this.needRestore && this.pausePoint) this.restore(this.pausePoint);
-        if (this.stopped) { this.snaps = [this.capture()]; this.snapBytes = this.snaps[0].bytes; this.stopped = false; }
+        this.beginRecording();
         while (this.n < target) this.advance(true);
         this.pausePoint = this.capture();
         this.needRestore = false;
@@ -1224,7 +1256,7 @@ export class Engine {
         for (let s = 0; s < N; s++) {
             let l = 0, r = 0;
             if (this.playing) {
-                this.advance(true);
+                if (this.record) this.advance(true); else this.advanceLive();
                 l = this.c.mixL; r = this.c.mixR;
                 if (this.pausing) { this.fade -= fadeStep; if (this.fade <= 0) { this.finishPause(); } }
                 else if (this.fade < 1) this.fade = Math.min(1, this.fade + fadeStep);
@@ -1245,6 +1277,7 @@ export class Engine {
         const msg = {
             t: 'tel', lv: this.lv, n: this.n, sr: this.sr,
             mode: this.playing && !this.pausing ? 'playing' : this.stopped ? 'stopped' : 'paused',
+            record: this.record, liveN: this.liveN,
             cacheStart: this.snaps.length ? this.snaps[0].n : 0, cacheEnd: this.cacheEnd, maxReached: this.maxReached,
             vals: this.vals.slice(),
         };
@@ -1252,7 +1285,7 @@ export class Engine {
             const nv = this.vals.length, cnt = this.series.n.length;
             const data = new Float32Array(cnt * nv);
             this.series.data.forEach((v, k) => { if (v.length === nv) data.set(v, k * nv); });
-            msg.series = { n: Float64Array.from(this.series.n), nv, data };
+            msg.series = { n: Float64Array.from(this.series.n), nv, data, live: !this.record };
             this.series = { n: [], data: [] };
         }
         const reports = {};

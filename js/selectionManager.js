@@ -1,10 +1,11 @@
 import { removeNode, addNodeToWorkspace, getAllNodes } from './nodeManager.js'; // addNodeToWorkspace is now correctly imported
-import { cancelPendingConnection, clearConnectionSelection, deleteSelectedConnection, getSelectedConnectionId } from './connectionManager.js';
+import { cancelPendingConnection, clearConnectionSelection, deleteSelectedConnection, getSelectedConnectionId, connections, connectHandles } from './connectionManager.js';
 import { lastMousePositionInWorkspace, getScale } from './workspaceManager.js';
 import * as zipTies from './zipTies.js';
 
 export let selectedNodeIds = [];
 let clipboardNodeData = [];
+let clipboardConnections = []; // wires between copied nodes: { from: index, fromKey, to: index, toKey }
 
 // Set when the user presses on a node that is already part of a multi-selection: the group is kept so
 // it can be dragged together; if the press ends without a drag it becomes a plain click on that node.
@@ -92,21 +93,20 @@ export function deleteSelectedNodes() {
         removeNode(nodeId);
     });
     selectedNodeIds = [];
-    clipboardNodeData = [];
+    // (the clipboard is kept, so copy -> delete -> paste works)
 }
 
 export function copySelectedNodes() {
-    if (selectedNodeIds.length > 0) {
-        clipboardNodeData = selectedNodeIds.map(id => {
-            const nodeToCopy = getAllNodes().find(n => n.id === id);
-            if (nodeToCopy && typeof nodeToCopy.serialize === 'function') {
-                return nodeToCopy.serialize();
-            }
-            return null;
-        }).filter(Boolean);
-        // console.log("Nodes copied to clipboard:", clipboardNodeData);
-    } else {
-        clipboardNodeData = [];
+    const copied = selectedNodeIds.map(id => getAllNodes().find(n => n.id === id)).filter(n => n && typeof n.serialize === 'function');
+    clipboardNodeData = copied.map(n => n.serialize());
+    // Keep the wires that run between copied nodes (by port key, so they reconnect on the copies).
+    const index = new Map(copied.map((n, i) => [n.id, i]));
+    clipboardConnections = [];
+    for (const c of connections) {
+        if (!index.has(c.fromNode) || !index.has(c.toNode)) continue;
+        const from = copied[index.get(c.fromNode)], to = copied[index.get(c.toNode)];
+        const oh = from.outputs.find(h => h.id === c.fromHandle), ih = to.inputs.find(h => h.id === c.toHandle);
+        if (oh && ih) clipboardConnections.push({ from: index.get(c.fromNode), fromKey: oh.key, to: index.get(c.toNode), toKey: ih.key });
     }
 }
 
@@ -130,6 +130,7 @@ export function pasteNodes() {
         }
 
         const newPastedNodesIds = [];
+        const pastedByIndex = [];
         clipboardNodeData.forEach((nodeData, index) => {
             let pasteX, pasteY;
             if (clipboardNodeData.length === 1) {
@@ -141,10 +142,17 @@ export function pasteNodes() {
             }
             
             const newNode = addNodeToWorkspace(nodeData.type, pasteX, pasteY, nodeData); // << Uses imported addNodeToWorkspace
+            pastedByIndex[index] = newNode;
             if (newNode) {
                 newPastedNodesIds.push(newNode.id);
             }
         });
+        // Recreate the wires between the pasted nodes.
+        for (const c of clipboardConnections) {
+            const from = pastedByIndex[c.from], to = pastedByIndex[c.to];
+            if (!from || !to) continue;
+            connectHandles(from.outputs.find(h => h.key === c.fromKey), to.inputs.find(h => h.key === c.toKey));
+        }
 
         newPastedNodesIds.forEach(id => {
             const node = getAllNodes().find(n => n.id === id);

@@ -3,7 +3,7 @@
 import { NODE_CATEGORIES, MONOKAI, DATA_TYPE_GENERIC, DATA_TYPE_BOOLEAN } from '../config.js';
 import { createButton, createPillSlider } from '../uiBuilder.js';
 import * as engine from '../engineClient.js';
-import { getSimTime } from '../transport.js';
+import { getSimTime, getLiveTime, isRecording } from '../transport.js';
 import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out } from './kit.js';
 
 const CAT = NODE_CATEGORIES.MIX;
@@ -211,9 +211,10 @@ function plotterSyncHandles(node) {
             h.labelElement.innerHTML = `<span class="plot-swatch"></span><span class="plot-name">In ${i + 1}</span><span class="plot-value">–</span>`;
         }
     }
-    const tr = node.internalElements.traces;
-    while (tr.length < want) tr.push(new Trace());
-    tr.length = want;
+    for (const tr of [node.internalElements.traces, node.internalElements.liveTraces]) {
+        while (tr.length < want) tr.push(new Trace());
+        tr.length = want;
+    }
     node.inputs.forEach((h, i) => { const sw = h.labelElement?.querySelector('.plot-swatch'); if (sw) sw.style.background = plotColor(i); });
     cm?.updateConnectionsForNodeMovement(node.id);
     engine.scheduleGraphSync();
@@ -228,8 +229,10 @@ function plotterDraw(node) {
     const f = fitCanvas(node.internalElements.canvas);
     if (!f) return;
     const { ctx, w: W, h: H } = f;
-    const st = node.state, traces = node.internalElements.traces;
-    const now = getSimTime(), win = Math.max(0.05, st.timeWindow), t0 = now - win;
+    // Record off: the live history (on the live clock) scrolls; Record on: the recorded run at the playhead.
+    const live = !isRecording();
+    const st = node.state, traces = live ? node.internalElements.liveTraces : node.internalElements.traces;
+    const now = live ? getLiveTime() : getSimTime(), win = Math.max(0.05, st.timeWindow), t0 = now - win;
     const padT = 6, padB = 14, padL = 4, padR = 6, pw = W - padL - padR, ph = H - padT - padB;
     // y range
     let yMin = st.yMin, yMax = st.yMax;
@@ -333,7 +336,7 @@ export const graph_plotter = {
     handles: { inputs: [], outputs: [] },
     buildUI(node, contentEl) {
         const el = node.internalElements;
-        el.traces = [];
+        el.traces = []; el.liveTraces = [];
         el.canvas = document.createElement('canvas');
         el.canvas.className = 'plotter-canvas';
         contentEl.appendChild(el.canvas);
@@ -363,7 +366,7 @@ export const graph_plotter = {
         plotterSyncHandles(node);
         requestAnimationFrame(() => plotterDraw(node));
     },
-    onTransportReset(node) { node.internalElements.traces.forEach((t) => t.clear()); plotterDraw(node); },
+    onTransportReset(node) { [...node.internalElements.traces, ...node.internalElements.liveTraces].forEach((t) => t.clear()); plotterDraw(node); },
     onThemeChange(node) {
         node.inputs.forEach((h, i) => { const sw = h.labelElement?.querySelector('.plot-swatch'); if (sw) sw.style.background = plotColor(i); });
         plotterDraw(node);
@@ -378,10 +381,10 @@ export const graph_plotter = {
         plotterDraw(node);
     },
     onTelemetry(node, tels) {
-        const traces = node.internalElements.traces;
         for (const tel of tels) {
             const s = tel.series;
             if (!s) continue;
+            const traces = s.live ? node.internalElements.liveTraces : node.internalElements.traces;
             traces.forEach((tr, i) => {
                 if (!engine.isInputWired(node.inputs[i] || {})) return;
                 const idx = engine.outIndex(node.id, `v${i}`, tel.layout);
@@ -398,7 +401,7 @@ export const graph_plotter = {
         el.autoBtn?.classList.toggle('active-toggle', !!node.state.autoScaleY);
         node.inputs.forEach((h, i) => {
             const valEl = h.labelElement?.querySelector('.plot-value');
-            if (valEl) valEl.textContent = fmt(el.traces?.[i]?.lastValue, 3);
+            if (valEl) valEl.textContent = fmt((isRecording() ? el.traces : el.liveTraces)?.[i]?.lastValue, 3);
         });
     },
 };

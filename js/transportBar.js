@@ -94,6 +94,7 @@ export function initTransportBar(container) {
             <button id="transport-play" data-act="play" class="tb-play" title="Play / Pause (Space)">&#9654;</button>
             <button data-act="next" title="Next frame (→)">&#9646;&#9654;</button>
             <button data-act="end" title="Jump to end of simulated time (End)">&#9197;</button>
+            <button id="transport-record" data-act="record" class="tb-rec" title="Record (R key): on = Play advances the timeline and caches it for scrubbing; off = Play runs the patch live without moving the timeline or caching">&#9679; Rec</button>
             <span class="tb-sep"></span>
             <button id="transport-fit" data-act="fit" class="tb-fit" title="Fit the whole timeline (or double-click the timeline)">&#8596; Fit</button>
             <span class="tb-status">STOPPED</span>
@@ -109,6 +110,7 @@ export function initTransportBar(container) {
         bar,
         play: bar.querySelector('[data-act="play"]'),
         fit: bar.querySelector('[data-act="fit"]'),
+        rec: bar.querySelector('[data-act="record"]'),
         status: bar.querySelector('.tb-status'),
         time: bar.querySelector('.tb-time'),
         info: bar.querySelector('.tb-info'),
@@ -119,6 +121,7 @@ export function initTransportBar(container) {
         start: () => transport.jumpToStart(), end: () => transport.jumpToEnd(),
         prev: () => transport.stepFrame(-1), next: () => transport.stepFrame(1),
         fit: () => fitView(),
+        record: () => transport.toggleRecording(),
     };
     bar.querySelectorAll('button[data-act]').forEach(b => b.addEventListener('click', () => { actions[b.dataset.act](); b.blur(); }));
 
@@ -133,7 +136,9 @@ export function initTransportBar(container) {
             ArrowRight: () => (e.shiftKey ? transport.jumpToEnd() : transport.stepFrame(1)),
             Home: () => transport.jumpToStart(),
             End: () => transport.jumpToEnd(),
+            KeyR: () => transport.toggleRecording(),
         };
+        if (e.code === 'KeyR' && (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || window.appModules?.zipTies?.hasSelection())) return; // R rotates selected zip ties
         const fn = map[e.code];
         if (!fn || (e.code === 'Space' && e.repeat)) return;
         e.preventDefault();
@@ -269,11 +274,15 @@ function render() {
     els.play.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
     els.play.classList.toggle('playing', playing);
     els.fit.classList.toggle('active', !!view);
-    const status = playing ? (info.replaying ? 'REPLAY' : 'LIVE') : info.mode.toUpperCase();
+    els.rec.classList.toggle('active', !!info.record);
+    els.rec.setAttribute('aria-pressed', info.record ? 'true' : 'false');
+    const status = playing ? (!info.record ? 'LIVE' : info.replaying ? 'REPLAY' : 'REC') : info.mode.toUpperCase();
     els.status.textContent = status;
     els.status.dataset.mode = status.toLowerCase();
     els.time.textContent = fmt(info.simTime);
-    els.info.textContent = info.maxReached > 0
+    els.info.textContent = !info.record
+        ? `record off · live ${fmt(info.liveTime)}${info.maxReached > 0 ? ` · cached ${fmt(info.cacheEnd)}` : ''}`
+        : info.maxReached > 0
         ? `cached ${fmt(info.cacheEnd)}${info.cacheEnd < info.maxReached - 1e-6 ? ` · scale ${fmt(info.maxReached)}` : ''}`
         : 'Space: play · ←/→: step · pinch/drag timeline: zoom/pan';
     drawTimeline(info, getView());
@@ -345,7 +354,8 @@ function drawTimeline(info, v) {
     }
 
     // Playhead: line + label box (Blender style). Off-screen -> small arrow at the edge.
-    const color = info.mode === transport.MODE_PLAYING && !info.replaying ? MONOKAI.GREEN : MONOKAI.ACCENT;
+    const color = info.mode === transport.MODE_PLAYING && info.record && !info.replaying ? MONOKAI.PINK
+        : info.mode === transport.MODE_PLAYING && !info.record ? MONOKAI.GREEN : MONOKAI.ACCENT;
     const pxRaw = X(info.simTime);
     if (pxRaw < 0 || pxRaw > w) {
         const left = pxRaw < 0;

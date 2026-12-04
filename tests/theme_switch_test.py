@@ -1,24 +1,41 @@
-import sys, threading, http.server, functools, socketserver, json
-from playwright.sync_api import sync_playwright
-repo = sys.argv[1]
-H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=repo); H.log_message = lambda *a, **k: None
-socketserver.TCPServer.allow_reuse_address = True
-srv = socketserver.TCPServer(('127.0.0.1', 0), H); port = srv.server_address[1]
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ctx = b.new_context(); pg = ctx.new_page()
-    errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-    pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function('window.appModules && window.appModules.ready')
-    r = pg.evaluate("""async () => { const M = window.appModules; const out = {};
-        Object.keys(M.nodeDefinitions.nodeDefinitions).forEach((t, i) => M.nodeManager.addNodeToWorkspace(t, 2000 + i * 30, 2000));
-        for (const th of ['midnight', 'daylight', 'monokai', 'midnight']) { M.theme.setTheme(th); await new Promise(r => setTimeout(r, 120));
-            out[th] = { bg: M.config.MONOKAI.BG, accent: M.config.MONOKAI.ACCENT, cssBg: getComputedStyle(document.body).backgroundColor }; }
-        const undef = Object.entries(M.config.MONOKAI).filter(([k, v]) => !v || v === 'undefined').map(([k]) => k);
-        return { out, undef, select: document.getElementById('theme-select').value }; }""")
-    print(json.dumps(r))
+"""Every theme: all tokens defined and distinct per theme, canvases repaint, choice survives reload.
+Usage: python3 -I tests/theme_switch_test.py <repo>"""
+import sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import open_app, errors
+
+fails = []
+def check(name, ok, detail=''):
+    print(('PASS  ' if ok else 'FAIL  ') + name + (f'  {detail}' if detail else ''))
+    if not ok: fails.append(name)
+
+TOKENS = ['--bg', '--bg-deep', '--surface', '--surface-raised', '--control', '--control-hover', '--border', '--text', '--text-dim',
+          '--accent', '--on-accent', '--grid-dot', '--c-green', '--c-red', '--c-blue', '--c-purple', '--c-orange', '--c-yellow',
+          '--type-bool', '--type-float', '--type-signal', '--type-generic', '--state-true', '--state-false',
+          '--cat-source', '--cat-control', '--cat-math', '--cat-effect', '--cat-mix', '--cat-flow',
+          '--key-white', '--key-black', '--key-label-white', '--key-label-black']
+with open_app(sys.argv[1]) as (pg, logs):
+    r = pg.evaluate("""async (tokens) => {
+        Object.keys(T.M.nodeDefinitions.nodeDefinitions).forEach((t, i) => T.add(t, 2000 + i * 30, 2000));
+        const res = {};
+        for (const th of T.M.theme.THEMES.map(t => t.id)) {
+            T.M.theme.setTheme(th); await new Promise(r => setTimeout(r, 80));
+            const cs = getComputedStyle(document.documentElement);
+            res[th] = { missing: tokens.filter(k => !cs.getPropertyValue(k).trim()), bg: T.M.config.MONOKAI.BG, accent: T.M.config.MONOKAI.ACCENT,
+                        body: getComputedStyle(document.body).backgroundColor, undef: Object.entries(T.M.config.MONOKAI).filter(([k, v]) => !v || v === 'undefined').map(([k]) => k) };
+        }
+        T.M.theme.setTheme('nord');
+        return { res, options: [...document.getElementById('theme-select').options].map(o => o.value), select: document.getElementById('theme-select').value };
+    }""", TOKENS)
+    themes = list(r['res'].keys())
+    check(f'{len(themes)} themes offered in the palette selector', len(themes) >= 8 and r['options'] == themes, str(r['options']))
+    for th, v in r['res'].items():
+        check(f'theme {th}: every token defined, canvas colours follow', not v['missing'] and not v['undef'], json.dumps(v))
+    check('every theme has its own background and accent', len({(v['body'], v['accent']) for v in r['res'].values()}) == len(themes))
+    check('selector follows setTheme', r['select'] == 'nord')
     pg.reload(); pg.wait_for_function('window.appModules && window.appModules.ready')
-    print('after reload theme =', pg.evaluate("document.documentElement.dataset.theme"), '| select =', pg.evaluate("document.getElementById('theme-select').value"), '| MONOKAI.BG =', pg.evaluate("window.appModules.config.MONOKAI.BG"))
-    print('errors:', errs)
-    b.close()
-srv.shutdown()
+    check('choice survives reload', pg.evaluate("document.documentElement.dataset.theme") == 'nord' and pg.evaluate("document.getElementById('theme-select').value") == 'nord')
+    check('no page errors', not errors(logs), json.dumps(errors(logs)[:3]))
+
+print('\nFAILED: ' + '; '.join(fails) if fails else '\nALL PASSED')
+sys.exit(1 if fails else 0)

@@ -96,6 +96,20 @@ with open_app(repo) as (page, logs):
         return { before, after: T.M.nodeManager.nodes.length };
     }""")
     check(r['before'] - r['after'] == 3, f"copy/paste/delete ({r})")
+    r = page.evaluate("""async () => {
+        T.M.nodeManager.clearAllNodes();
+        const l = T.add('lfo', 40, 40), m = T.add('map_range', 330, 40), f = T.add('filter', 620, 40), o = T.add('audio_out', 900, 40), ext = T.add('noise', 40, 400);
+        T.link(l, 'out', m, 'in'); T.link(m, 'out', f, 'cutoff'); T.link(ext, 'out', f, 'in'); T.link(f, 'out', o, 'l');
+        const S = T.M.selectionManager; S.clearSelection(); [l, m, f].forEach(n => S.updateSelectionOnNodeClick(n.id, true));
+        S.copySelectedNodes(); S.pasteNodes(); await T.settle(150);
+        const [l2, m2, f2] = T.M.nodeManager.nodes.slice(-3), C = T.M.connectionManager.connections;
+        const has = (a, b) => C.some(c => c.fromNode === a.id && c.toNode === b.id);
+        return { types: [l2.type, m2.type, f2.type], internal: has(l2, m2) && has(m2, f2), noExternal: !C.some(c => c.toNode === f2.id && c.fromNode === ext.id) && !C.some(c => c.fromNode === f2.id),
+                 originals: has(l, m) && has(m, f) && has(ext, f) && has(f, o), selected: S.selectedNodeIds.length, driven: f2.internalElements.pills.cutoff.querySelector('.pill-slider').classList.contains('driven') };
+    }""")
+    check(r['types'] == ['lfo', 'map_range', 'filter'] and r['internal'] and r['noExternal'] and r['originals'] and r['selected'] == 3,
+          f"pasting several nodes keeps the wires between them (not wires to outside nodes) ({r})")
+    check(r['driven'], 'pasted wires carry signal (pasted filter cutoff is driven)')
     check(page.evaluate("T.M.nodeManager.nodes.every(n => !n._removed)"), 'deleted nodes are gone from the patch')
     r = page.evaluate("""async () => { T.reset(); await T.settle(200); return T.info(); }""")
     check(r['mode'] == 'stopped' and r['simTime'] == 0 and r['maxReached'] == 0, f"reset ({r['mode']}, {r['simTime']})")

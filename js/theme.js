@@ -11,6 +11,11 @@ export const THEMES = [
     { id: 'monokai', label: 'Monokai' },
     { id: 'midnight', label: 'Midnight' },
     { id: 'daylight', label: 'Daylight' },
+    { id: 'dracula', label: 'Dracula' },
+    { id: 'nord', label: 'Nord' },
+    { id: 'solarized', label: 'Solarized Dark' },
+    { id: 'synthwave', label: 'Synthwave' },
+    { id: 'paper', label: 'Paper' },
 ];
 const STORAGE_KEY = 'node-synth-theme';
 const listeners = new Set();

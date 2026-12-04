@@ -83,6 +83,11 @@ The engine owns simulation time; `js/transport.js` mirrors it and `js/transportB
 
 - **Play / Pause** (Space). The engine keeps running while paused, but outputs silence and doesn't advance
   time; editing while paused still shows the new values on the nodes.
+- **Record on / off** (the **● Rec** button, or **R**; remembered). On: Play advances the timeline and caches
+  it, as described below (status REC). Off: Play just runs the patch live (sound, values, plots) without
+  moving the timeline or caching anything (status LIVE); Pause still works. The Graph Plotter keeps a
+  separate live history. Turning Record back on continues recording from the live state, and drops whatever
+  had been cached after the playhead.
 - **Scale**: the ruler spans 0 → the furthest time simulated so far (at least 5 s). It stretches as a run goes
   further and is kept when you rewind. Only **Reset** shrinks it.
 - **Cache**: while running at the front, the engine snapshots every node's state (every 0.1 s, thinned to stay
@@ -99,7 +104,8 @@ The engine owns simulation time; `js/transport.js` mirrors it and `js/transportB
 - **Offsets** (LFO phase, Random Walk start, Sequencer start step) set where a node starts at t = 0.
 
 ## Themes
-Pick a theme at the bottom of the palette (Monokai, Midnight, Daylight); the choice is remembered. Colours are
+Pick a theme at the bottom of the palette (Monokai, Midnight, Daylight, Dracula, Nord, Solarized Dark,
+Synthwave, Paper); the choice is remembered. Colours are
 CSS custom properties per theme at the top of `style.css`; canvas code reads them through `MONOKAI` in
 `js/config.js` (refreshed on every switch).
 
@@ -117,6 +123,8 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 
 ## Selecting, moving, wiring
 Click a node to select it; Shift/Ctrl/Cmd-click adds; Ctrl/Cmd+A selects all; drag to move the selection.
+Copy/paste (Ctrl/Cmd+C, V) keeps the wires between the copied nodes; wires to nodes outside the selection
+are not copied.
 Hover a wire to highlight it, click to select it, Delete removes it. Dropping a wire on a connected input
 replaces the old wire (Mixer and effect inputs accept several, which are summed).
 

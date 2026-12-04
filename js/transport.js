@@ -10,6 +10,8 @@
 //   * Scrubbing moves the playhead within what has been simulated (0 .. cacheEnd).
 //   * Pressing Play at an earlier point replays: the engine re-simulates, which gives the same result.
 //   * Editing behind the end discards the simulated future (shown as a stale span until reached again).
+//   * Record off: Play runs the patch live (sound, values, plots) without moving the timeline or caching;
+//     Pause still works. Recording later continues from the live state (the cache after now is dropped).
 import * as engine from './engineClient.js';
 
 export const MODE_STOPPED = 'stopped'; // at t = 0, nothing simulated
@@ -18,7 +20,11 @@ export const MODE_PAUSED = 'paused';
 export const MIN_VIEW_SECONDS = 5;     // the timeline always shows at least this much
 const STEP_SECONDS = 1 / 60;           // ← / → step
 
-let info = { mode: MODE_STOPPED, simTime: 0, cacheStart: 0, cacheEnd: 0, maxReached: 0, replaying: false };
+const RECORD_KEY = 'node-synth-record';
+let record = true;
+try { record = localStorage.getItem(RECORD_KEY) !== 'off'; } catch (_) { /* storage unavailable */ }
+engine.transportCommand('record', record);
+let info = { mode: MODE_STOPPED, simTime: 0, cacheStart: 0, cacheEnd: 0, maxReached: 0, replaying: false, record, liveTime: 0 };
 let seekPendingUntil = 0;             // ignore stale times from telemetry right after a local seek
 const listeners = new Set();
 const resetListeners = new Set();
@@ -30,7 +36,8 @@ engine.onTelemetry((m) => {
     const next = {
         mode: m.mode, simTime: t,
         cacheStart: m.cacheStart / sr, cacheEnd: m.cacheEnd / sr, maxReached: m.maxReached / sr,
-        replaying: m.mode === MODE_PLAYING && m.n < m.cacheEnd,
+        replaying: m.record && m.mode === MODE_PLAYING && m.n < m.cacheEnd,
+        record: m.record, liveTime: m.liveN / sr,
     };
     if (now < seekPendingUntil && m.mode !== MODE_PLAYING) next.simTime = info.simTime;
     info = next;
@@ -44,6 +51,18 @@ export function getSimTime() { return info.simTime; }
 export function getMode() { return info.mode; }
 export function isPlaying() { return info.mode === MODE_PLAYING; }
 export function isReplaying() { return info.replaying; }
+/** Record on: playing advances the timeline and caches. Off: the patch runs live, the timeline stays put. */
+export function isRecording() { return record; }
+/** Seconds the patch has run with Record off (time base for live plots). */
+export function getLiveTime() { return info.liveTime; }
+export function setRecording(on) {
+    record = !!on;
+    try { localStorage.setItem(RECORD_KEY, record ? 'on' : 'off'); } catch (_) { /* ignore */ }
+    engine.transportCommand('record', record);
+    info = { ...info, record, replaying: record && info.replaying };
+    notify();
+}
+export function toggleRecording() { setRecording(!record); }
 export function getCacheRange() { return { start: info.cacheStart, end: info.cacheEnd }; }
 /** Everything the timeline UI needs. viewEnd is the right edge of the timeline's scale. */
 export function getTimelineInfo() {
@@ -76,7 +95,7 @@ export function togglePlay() { isPlaying() ? pause() : play(); }
 /** Back to t = 0: every node restarts from its initial state; cache and scale are cleared, randomness reseeded. */
 export function reset() {
     engine.transportCommand('reset');
-    info = { mode: MODE_STOPPED, simTime: 0, cacheStart: 0, cacheEnd: 0, maxReached: 0, replaying: false };
+    info = { mode: MODE_STOPPED, simTime: 0, cacheStart: 0, cacheEnd: 0, maxReached: 0, replaying: false, record, liveTime: 0 };
     resetListeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     notify();
 }

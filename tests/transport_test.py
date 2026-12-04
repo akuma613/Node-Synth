@@ -146,6 +146,25 @@ with open_app(repo) as (pg, logs):
     check('rewinding keeps the scale and the cache', i3['viewEnd'] == i2['viewEnd'] and i3['cacheEnd'] == i2['cacheEnd'], json.dumps(i3))
     pg.mouse.move(x, box['y'] + 8); pg.mouse.down(); pg.mouse.move(x + 200, box['y'] + 8, steps=6); pg.mouse.up(); pg.wait_for_timeout(300)
     check('dragging on the ruler scrubs', I()['simTime'] > i3['simTime'] + 0.3, f"{I()['simTime']:.3f}")
+    # ---------- record off ----------
+    if I()['mode'] == 'playing': pg.keyboard.press('Space'); pg.wait_for_timeout(250)
+    before = I()
+    pg.click('#transport-record'); pg.wait_for_timeout(150)
+    check('Rec button turns recording off', not pg.evaluate("T.M.transport.isRecording()") and 'active' not in pg.evaluate("document.getElementById('transport-record').className"))
+    v0 = pg.evaluate("T.out(l1, 'out')")
+    pg.click('#transport-play'); pg.wait_for_timeout(900)
+    live = pg.evaluate("({ i: T.info(), v: T.out(l1, 'out'), status: document.querySelector('.tb-status').textContent, info: document.querySelector('.tb-info').textContent })")
+    check('record off: Play runs the patch live without moving the timeline or caching',
+          live['i']['mode'] == 'playing' and abs(live['i']['simTime'] - before['simTime']) < 1e-3 and abs(live['i']['cacheEnd'] - before['cacheEnd']) < 1e-3 and live['v'] != v0 and live['i']['liveTime'] > 0.5 and live['status'] == 'LIVE',
+          json.dumps(live))
+    pg.keyboard.press('Space'); pg.wait_for_timeout(250)
+    p1 = pg.evaluate("({ i: T.info(), v: T.out(l1, 'out') })"); pg.wait_for_timeout(300); p2 = pg.evaluate("T.out(l1, 'out')")
+    check('record off: Pause still works (values freeze)', p1['i']['mode'] == 'paused' and p1['v'] == p2)
+    pg.mouse.click(900, 600); pg.keyboard.press('r'); pg.wait_for_timeout(150)
+    check('R toggles recording back on', pg.evaluate("T.M.transport.isRecording()"))
+    pg.click('#transport-play'); pg.wait_for_timeout(500); pg.keyboard.press('Space'); pg.wait_for_timeout(250)
+    after = I()
+    check('recording resumes from the live state: timeline advances again, old future dropped', after['simTime'] > before['simTime'] + 0.3 and abs(after['cacheEnd'] - after['simTime']) < 0.02, json.dumps(after))
     check('no page errors', not errors(logs), json.dumps(errors(logs)[:3]))
 
 print('\nFAILED: ' + '; '.join(fails) if fails else '\nALL PASSED')

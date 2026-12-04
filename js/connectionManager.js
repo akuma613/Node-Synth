@@ -118,6 +118,14 @@ export function finaliseConnection(targetElement) {
     }
 }
 
+/** Wire an output handle to an input handle (as if dragged): replaces an existing wire on the input unless it accepts several. */
+export function connectHandles(outputH, inputH) {
+    if (!outputH || !inputH || outputH.type !== 'output' || inputH.type !== 'input') return null;
+    if (connections.find(c => c.fromHandle === outputH.id && c.toHandle === inputH.id)) return null;
+    if (!inputH.acceptsMultiple) connections.filter(c => c.toHandle === inputH.id).forEach(c => removeConnectionById(c.id));
+    return createConnection(outputH, inputH);
+}
+
 export function cancelPendingConnection() {
     if (pendingConnection?.tempPathElem?.parentNode) {
         pendingConnection.tempPathElem.remove();
@@ -166,6 +174,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
         selectConnection(connection.id);
     });
     scheduleGraphSync();
+    return connection;
 }
 
 export function removeConnectionById(connId) {

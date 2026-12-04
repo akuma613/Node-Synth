@@ -265,6 +265,42 @@ for (const mode of ['LP', 'HP', 'BP', 'NOTCH']) {
     ok(e.cacheEnd === Math.round(0.5 * SR), `editing truncates the cache to now (${e.cacheEnd})`);
     ok(e.maxReached > e.cacheEnd, 'timeline scale (maxReached) is kept');
 }
+// ---- Record off: the patch runs live, time and cache stay put --------------------------------------
+{
+    const e = make({ l: ['lfo', { freq: 2, wave: 'SAWTOOTH' }], o: ['audio_out', {}] }, [['l', 'bi', 'o', 'l']]);
+    e.handle({ t: 'transport', cmd: 'record', v: false });
+    e.handle({ t: 'transport', cmd: 'play' });
+    const L = new Float32Array(128); let pk = 0;
+    for (let b = 0; b < 375; b++) { e.render(L, null); for (const v of L) pk = Math.max(pk, Math.abs(v)); } // 1 s
+    ok(e.n === 0 && e.snaps.length === 0 && e.cacheEnd === 0, `record off: time and cache stay at 0 (n=${e.n}, snaps=${e.snaps.length})`);
+    ok(e.liveN === 375 * 128 && pk > 0.2, 'record off: the patch still runs and is audible');
+    near(out(e, 'l', 'out'), ((375 * 128 - 1) * 2 / SR) % 1, 1e-9, 'record off: the LFO advanced live');
+    const tel = e.msgs.filter((m) => m.t === 'tel').pop();
+    ok(tel.record === false && tel.mode === 'playing' && tel.series?.live, 'record off: telemetry reports live mode and a live series');
+    e.handle({ t: 'transport', cmd: 'pause' }); while (e.playing) e.render(null, null, 128);
+    ok(e.n === 0, 'pausing live keeps the timeline where it was');
+    // record on: recording continues from the live state
+    e.handle({ t: 'transport', cmd: 'record', v: true });
+    const before = out(e, 'l', 'out');
+    e.handle({ t: 'transport', cmd: 'play' }); e.render(null, null, 128);
+    ok(e.n === 128 && e.snaps.length >= 1 && Math.abs(out(e, 'l', 'out') - (before + 128 * 2 / SR)) < 1e-6, 'record on after live: recording continues from the live state');
+    for (let b = 0; b < 375; b++) e.render(null, null, 128);
+    e.handle({ t: 'transport', cmd: 'pause' }); while (e.playing) e.render(null, null, 128);
+    e.handle({ t: 'transport', cmd: 'seek', v: 0.5 });
+    const recAt = out(e, 'l', 'out');
+    // live jam from 0.5 s, then record again: the cache after 0.5 s is dropped
+    e.handle({ t: 'transport', cmd: 'record', v: false }); e.handle({ t: 'transport', cmd: 'play' });
+    for (let b = 0; b < 50; b++) e.render(null, null, 128);
+    e.handle({ t: 'transport', cmd: 'pause' }); while (e.playing) e.render(null, null, 128);
+    ok(e.n === Math.round(0.5 * SR) && e.cacheEnd > e.n, 'live jam does not touch the cache or the playhead');
+    e.handle({ t: 'transport', cmd: 'seek', v: 0.5 });
+    near(out(e, 'l', 'out'), recAt, 1e-12, 'seeking after a live jam restores the recorded state');
+    e.handle({ t: 'transport', cmd: 'record', v: false }); e.handle({ t: 'transport', cmd: 'play' });
+    for (let b = 0; b < 50; b++) e.render(null, null, 128);
+    e.handle({ t: 'transport', cmd: 'record', v: true });
+    ok(e.cacheEnd === e.n, 'switching Record on after a live jam drops the cache after now');
+}
+
 // ---- probe while paused shows new values without advancing time ---------------------------------
 {
     const e = make({ a: ['float_input', { value: 1 }], m: ['math_op', { operation: 'MUL' }], b: ['float_input', { value: 3 }] }, [['a', 'out', 'm', 'a'], ['b', 'out', 'm', 'b']]);
