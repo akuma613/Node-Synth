@@ -33,6 +33,12 @@ with open_app(repo, viewport=(1500, 950)) as (pg, logs):
         for (const m of ['HSL', 'HSV', 'OKLCH', 'RGB255']) { col.updateState({ mode: m }); await T.settle(60); out[m] = col.internalElements.swatch.style.backgroundColor; }
         col.updateState({ mode: 'HSV' }); return out; }""")
     check('colour modes reinterpret the channels', len(set(c.values())) == 4 and c['HSL'].startswith(('hsl', 'rgb')) and 'oklch' in c['OKLCH'], json.dumps(c))
+    bw = pg.evaluate("""async () => { const n = T.add('float_input', 30, 700); n.updateState({ value: 0.5, text: '0.5' });
+        const c2 = T.add('vector_color', 300, 650); c2.updateState({ mode: 'BW' }); T.link(n, 'out', c2, 'in'); await T.settle(250);
+        const a = c2.internalElements.swatch.style.backgroundColor, txt = c2.internalElements.value.textContent;
+        n.updateState({ value: 1, text: '1' }); await T.settle(200);
+        return { a, txt, b: c2.internalElements.swatch.style.backgroundColor }; }""")
+    check('B/W mode turns a single float into a grey', bw['a'] == 'rgb(128, 128, 128)' and bw['b'] == 'rgb(255, 255, 255)' and bw['txt'] == '0.5', json.dumps(bw))
     r2 = pg.evaluate("""async () => { fv.updateState({ count: 5 }); await T.settle(250); const n5 = sp.outputs.filter(h => h.dynamic).length;
         fv.updateState({ count: 3 }); await T.settle(250); return { n5, n3: sp.outputs.filter(h => h.dynamic).length, len: T.out(sp, 'len') }; }""")
     check('Vector → Float follows length changes (5 then 3)', r2['n5'] == 5 and r2['n3'] == 3 and r2['len'] == 3, json.dumps(r2))

@@ -36,7 +36,7 @@ grey = anything.
 vector input arrives as a 1-item vector; several vector wires into one input are summed item by item; a vector
 into an ordinary input carries its first item. Float → Vector packs values, Vector → Float unpacks them (its
 outputs follow the incoming length), the Keyboard's **Keys** output has one item per key (its frequency while
-held, else 0), Vector → Colour shows three items as a colour (RGB / RGB 255 / HSL / HSV / OKLCH), and the
+held, else 0), Vector → Colour shows three items as a colour (RGB / RGB 255 / HSL / HSV / OKLCH) or one value as a grey (B/W), and the
 Value Display lists a vector's items.
 
 ## Nodes

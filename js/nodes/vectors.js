@@ -68,8 +68,8 @@ export const vector_split = {
 
 // ---------------------------------------------------------------------------------------------------
 // Vector → Colour: a big swatch; the controls appear on hover.
-const COLOR_MODES = { RGB: 'RGB', RGB255: 'RGB 255', HSL: 'HSL', HSV: 'HSV', OKLCH: 'OKLCH' };
-const COLOR_MODE_HELP = 'How the 3 items are read. RGB: 0–1 each · RGB 255: 0–255 each · HSL / HSV: hue, saturation, lightness/value, all 0–1 (hue wraps) · OKLCH: L 0–1, chroma 0–0.4, hue 0–1';
+const COLOR_MODES = { RGB: 'RGB', RGB255: 'RGB 255', HSL: 'HSL', HSV: 'HSV', OKLCH: 'OKLCH', BW: 'B/W' };
+const COLOR_MODE_HELP = 'How the 3 items are read. RGB: 0–1 each · RGB 255: 0–255 each · HSL / HSV: hue, saturation, lightness/value, all 0–1 (hue wraps) · OKLCH: L 0–1, chroma 0–0.4, hue 0–1 · B/W: one value (a plain float wire works), 0 = black, 1 = white';
 const clamp01 = (x) => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
 const wrap01 = (x) => (Number.isFinite(x) ? ((x % 1) + 1) % 1 : 0);
 function hsvToRgb(h, s, v) {
@@ -81,6 +81,7 @@ export function channelsToCss(mode, ch) {
     const [a = 0, b = 0, c = 0] = ch || [];
     const rgb = (r, g, bl) => `rgb(${Math.round(clamp01(r) * 255)} ${Math.round(clamp01(g) * 255)} ${Math.round(clamp01(bl) * 255)})`;
     switch (mode) {
+        case 'BW': return rgb(a, a, a);
         case 'RGB255': return rgb(a / 255, b / 255, c / 255);
         case 'HSL': return `hsl(${(wrap01(a) * 360).toFixed(2)} ${(clamp01(b) * 100).toFixed(2)}% ${(clamp01(c) * 100).toFixed(2)}%)`;
         case 'HSV': return rgb(...hsvToRgb(wrap01(a), clamp01(b), clamp01(c)));
@@ -94,7 +95,7 @@ export const vector_color = {
     title: 'Colour',
     paletteLabel: 'Vector → Colour',
     category: NODE_CATEGORIES.MIX,
-    description: 'Shows the first three items of a vector as a colour. Pick how they are read (RGB, HSL, HSV, OKLCH) from the menu that appears on hover; drag the corner to resize.',
+    description: 'Shows the first three items of a vector as a colour, or one value as a grey (B/W mode, accepts a plain float). Pick how they are read (RGB, HSL, HSV, OKLCH, B/W) from the menu that appears on hover; drag the corner to resize.',
     defaultState: { mode: 'RGB', size: 200 },
     handles: { inputs: [{ name: 'Vector', dataType: DATA_TYPE_VECTOR, key: 'in' }], outputs: [] },
     buildUI(node, el) {
@@ -147,7 +148,7 @@ export const vector_color = {
         ie.swatch.classList.toggle('empty', !v);
         const css = v ? channelsToCss(node.state.mode, v) : '';
         if (ie.lastCss !== css) { ie.swatch.style.backgroundColor = css; ie.lastCss = css; }
-        ie.value.textContent = v ? v.slice(0, 3).map((x) => fmt(x, 3)).join(' · ') : 'connect a vector';
+        ie.value.textContent = v ? v.slice(0, node.state.mode === 'BW' ? 1 : 3).map((x) => fmt(x, 3)).join(' · ') : 'connect a vector';
     },
 };
 function applySize(node) {
