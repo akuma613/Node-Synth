@@ -202,7 +202,9 @@ const KEYMAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 
 const KEY_ORDER = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k', 'o', 'l', 'p', ';', "'"];
 const BLACK = new Set([1, 3, 6, 8, 10, 13, 15]);
 const kbNodes = new Set();
-const isTyping = (e) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName) || e.target?.isContentEditable;
+// Text fields keep their keys; a focused dropdown or button does not (focus stays on a select after you
+// change a setting, and its type-ahead would otherwise swallow the notes).
+const isTyping = (e) => ['INPUT', 'TEXTAREA'].includes(e.target?.tagName) || e.target?.isContentEditable;
 function kbKey(e, down) {
     if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey || !kbNodes.size) return;
     const k = e.key.toLowerCase();
@@ -212,6 +214,7 @@ function kbKey(e, down) {
     }
     if (!(k in KEYMAP)) return;
     e.preventDefault();
+    if (['SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) document.activeElement.blur();
     if (down && e.repeat) return;
     for (const n of kbNodes) {
         const semis = KEYMAP[k] + 12 * (n.state.octave || 0);

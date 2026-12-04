@@ -109,7 +109,7 @@ export class Node {
 
            if (noDragTags.includes(target.tagName) ||
                noDragClasses.some(cls => target.classList.contains(cls)) ||
-               noDragParents.some(selector => target.closest(selector))) {
+               noDragParents.some(selector => target.closest(selector)) || target.closest('[data-nodrag]')) {
                return;
            }
            const selectionManager = window.appModules?.selectionManager;

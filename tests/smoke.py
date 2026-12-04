@@ -75,6 +75,28 @@ with open_app(repo) as (page, logs):
     page.mouse.move(b['x'], b['y']); page.mouse.down(); page.wait_for_timeout(200)
     held = page.evaluate("T.out(btn, 'out')"); page.mouse.up(); page.wait_for_timeout(200)
     check(held == 1 and page.evaluate("T.out(btn, 'out')") == 0, 'momentary button is 1 only while held')
+    # envelope editor: drag the peak (attack) and knee (decay + sustain); segmented mode buttons
+    page.evaluate("window.env = T.add('envelope', 700, 40);"); page.wait_for_timeout(150)
+    def env_handle(i):
+        return page.evaluate(f"""(() => {{ const c = env.internalElements.canvas, r = c.getBoundingClientRect(), W = c.clientWidth, H = c.clientHeight;
+            const pw = W - 16, lane = pw / 4, ph = H - 26, f = t => Math.log(t / 0.0005) / Math.log(20000);
+            const pts = [[8 + f(env.state.attack) * lane, 10], [8 + lane + f(env.state.decay) * lane, 10 + (1 - env.state.sustain) * ph]];
+            const p = pts[{i}]; return {{ x: r.left + p[0], y: r.top + p[1], lane }}; }})()""")
+    a0 = page.evaluate("env.state.attack"); h = env_handle(0)
+    page.mouse.move(h['x'], h['y']); page.mouse.down(); page.mouse.move(h['x'] + h['lane'] * 0.3, h['y'], steps=5); page.mouse.up()
+    a1 = page.evaluate("env.state.attack")
+    h = env_handle(1)
+    page.mouse.move(h['x'], h['y']); page.mouse.down(); page.mouse.move(h['x'] - 20, h['y'] + 25, steps=5); page.mouse.up()
+    st = page.evaluate("({ d: env.state.decay, s: env.state.sustain, moved: env.x })")
+    check(a1 > a0 * 3 and st['d'] < 0.2 and st['s'] < 0.6, f"envelope: dragging graph points sets attack / decay / sustain ({a0} -> {a1}, {st})")
+    page.click(f"#{page.evaluate('env.id')} .segmented button[data-value='TRIGGER']"); page.wait_for_timeout(80)
+    check(page.evaluate("env.state.mode") == 'TRIGGER' and page.evaluate("env.internalElements.paramRows.hold.style.display") != 'none', 'envelope: segmented Gate/Trig switch (Trig shows Hold)')
+    # keyboard keeps working after changing a dropdown setting (focus does not stay on the select)
+    page.evaluate("window.osc2 = T.add('oscillator', 700, 400);"); page.wait_for_timeout(80)
+    page.select_option(f"#{page.evaluate('osc2.id')} select", 'square'); page.wait_for_timeout(80)
+    page.keyboard.down('j'); page.wait_for_timeout(200)
+    kj = page.evaluate("({ g: T.out(kb, 'gate'), wave: osc2.state.wave, focus: document.activeElement.tagName })"); page.keyboard.up('j')
+    check(kj['g'] == 1 and kj['wave'] == 'square' and kj['focus'] != 'SELECT', f"keyboard still plays after changing a dropdown ({kj})")
     r = page.evaluate("""async () => {
         const lfo = T.add('lfo', 40, 400), lr = T.add('loop_recorder', 400, 300); lfo.updateState({ freq: 4, wave: 'TRIANGLE' }); T.link(lfo, 'out', lr, 'in');
         T.play(); lr.internalElements.recBtn.click(); await new Promise(r => setTimeout(r, 600)); lr.internalElements.recBtn.click();

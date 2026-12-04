@@ -107,6 +107,7 @@ export function createSelect(options, initialValue, onChangeCallback) {
     });
     select.value = initialValue;
     select.addEventListener('change', () => notifyUserEdit('select'));
+    select.addEventListener('change', () => select.blur()); // don't keep keyboard focus (keyboard node, shortcuts)
     if (onChangeCallback) {
         select.addEventListener('change', onChangeCallback);
     }

@@ -529,7 +529,7 @@ K('loop_recorder', { ins: ['in', 'scrub', 'clipMin', 'clipMax', 'speed', 'rec', 
 const KB_KEYS = 18;
 K('keyboard_input', { ins: ['tonic'], outs: ['freq', 'gate', 'keys'], vecOuts: ['keys'], params: ['held', 'octave'], defaults: { tonic: 261.63 },
     prep(nd) { nd.c.ver = (nd.c.ver || 0) + 1; },
-    init: () => ({ f: 0, top: -999, gap: 0, kt: NaN, kv: -1, lanes: new Float64Array(KB_KEYS) }),
+    init: () => ({ f: 0, top: -999, gap: 0, n: 0, kt: NaN, kv: -1, lanes: new Float64Array(KB_KEYS) }),
     tick(st, i, o, nd, c) {
         if (st.kt !== i[0] || st.kv !== nd.c.ver) { // key vector: recompute only when tonic / held keys / octave change
             st.kt = i[0]; st.kv = nd.c.ver;
@@ -540,9 +540,12 @@ K('keyboard_input', { ins: ['tonic'], outs: ['freq', 'gate', 'keys'], vecOuts: [
         const held = nd.p.held || [];
         const top = held.length ? held[held.length - 1] : -999;
         if (top !== st.top) {
-            if (top !== -999 && st.top !== -999) st.gap = Math.round(0.003 * c.sr); // retrigger legato notes
+            // a NEW key pressed while another is sounding retriggers (short gate gap); releasing one of
+            // several held keys just falls back to the previous key without retriggering
+            if (top !== -999 && st.top !== -999 && held.length > (st.n | 0)) st.gap = Math.round(0.003 * c.sr);
             st.top = top;
         }
+        st.n = held.length;
         if (top !== -999) st.f = midiToFreq(Math.round(freqToMidi(Math.max(1, i[0]))) + top);
         o[0] = st.f;
         if (st.gap > 0) { st.gap--; o[1] = 0; } else o[1] = top !== -999 ? 1 : 0;

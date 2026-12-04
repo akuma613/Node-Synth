@@ -9,54 +9,180 @@ import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out, eff } from '.
 const CAT = NODE_CATEGORIES.CONTROL;
 
 // ---------------------------------------------------------------------------------------------------
-// ADSR envelope with a live picture of its shape.
+// ADSR envelope: a large editable graph. The width is split into four lanes (Attack, Decay, Sustain/Hold,
+// Release); within its lane each time is drawn on a log scale (0.5 ms … 10 s), so short and long settings
+// are both easy to grab. Drag the points: peak = attack, knee = decay (sideways) + sustain (up/down),
+// end = release; in TRIGGER mode the end of the sustain lane = hold.
 function envShape(curve, x) {
     if (curve === 'LINEAR') return x;
     if (curve === 'SMOOTH') return x * x * (3 - 2 * x);
     return (1 - Math.exp(-5 * x)) / (1 - Math.exp(-5));
 }
+const ENV_TMIN = 0.0005, ENV_TMAX = 10;
+const tToF = (t) => (t <= ENV_TMIN ? 0 : Math.min(1, Math.log(t / ENV_TMIN) / Math.log(ENV_TMAX / ENV_TMIN)));
+const fToT = (f) => (f <= 0.002 ? 0 : ENV_TMIN * Math.pow(ENV_TMAX / ENV_TMIN, Math.min(1, f)));
+const fmtTime = (t) => (t < 1 ? `${Math.round(t * 1000 * (t < 0.01 ? 10 : 1)) / (t < 0.01 ? 10 : 1)} ms` : `${t.toFixed(2)} s`);
+const ENV_PAD = { l: 8, r: 8, t: 10, b: 16 };
+
+function envGeom(node) {
+    const c = node.internalElements.canvas, w = c.clientWidth, h = c.clientHeight;
+    const pw = w - ENV_PAD.l - ENV_PAD.r, ph = h - ENV_PAD.t - ENV_PAD.b, lane = pw / 4;
+    const A = Math.max(0, eff(node, 'attack')), D = Math.max(0, eff(node, 'decay')), S = Math.max(0, Math.min(1, eff(node, 'sustain')));
+    const R = Math.max(0, eff(node, 'release')), H = Math.max(0, eff(node, 'hold'));
+    const trig = node.state.mode === 'TRIGGER';
+    const X0 = ENV_PAD.l, xA = X0 + tToF(A) * lane, xD = X0 + lane + tToF(D) * lane;
+    const xH = trig ? X0 + 2 * lane + tToF(H) * lane : X0 + 3 * lane, xR = X0 + 3 * lane + tToF(R) * lane;
+    const Y = (v) => ENV_PAD.t + (1 - v) * ph;
+    return { w, h, pw, ph, lane, A, D, S, R, H, trig, X0, xA, xD, xH, xR, Y };
+}
 function drawEnvelope(node) {
-    const f = fitCanvas(node.internalElements.canvas);
+    const ie = node.internalElements, f = fitCanvas(ie.canvas);
     if (!f) return;
-    const { ctx, w, h } = f;
-    const A = Math.max(0, eff(node, 'attack')), D = Math.max(0, eff(node, 'decay')), S = Math.max(0, Math.min(1, eff(node, 'sustain'))), R = Math.max(0, eff(node, 'release'));
-    const H = node.state.mode === 'TRIGGER' ? Math.max(0, eff(node, 'hold')) : Math.max(0.15, (A + D + R) * 0.35);
-    const total = A + D + H + R || 1, pad = 4, pw = w - pad * 2, ph = h - pad * 2;
-    const X = (t) => pad + (t / total) * pw, Y = (v) => pad + (1 - v) * ph;
+    const { ctx, w, h } = f, g = envGeom(node), curve = node.state.curve;
     ctx.fillStyle = MONOKAI.BG_DARKER; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = MONOKAI.YELLOW; ctx.lineWidth = 1.75; ctx.beginPath();
-    const seg = (t0, dur, from, to) => { for (let k = 0; k <= 24; k++) { const x = k / 24; ctx.lineTo(X(t0 + x * dur), Y(from + (to - from) * envShape(node.state.curve, x))); } };
-    ctx.moveTo(X(0), Y(0));
-    seg(0, A, 0, 1); seg(A, D, 1, S); ctx.lineTo(X(A + D + H), Y(S)); seg(A + D + H, R, S, 0);
-    ctx.stroke();
+    // lanes + labels
+    const stage = ie.stage ?? 0, active = { 1: 0, 2: 1, 3: 2, 4: 3 }[stage];
+    ['A', 'D', g.trig ? 'S · hold' : 'S', 'R'].forEach((lab, k) => {
+        const x = g.X0 + k * g.lane;
+        if (k === active) { ctx.fillStyle = MONOKAI.YELLOW; ctx.globalAlpha = 0.07; ctx.fillRect(x, 0, g.lane, h); ctx.globalAlpha = 1; }
+        if (k) { ctx.strokeStyle = MONOKAI.BORDER; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, ENV_PAD.t - 4); ctx.lineTo(Math.round(x) + 0.5, h - ENV_PAD.b + 2); ctx.stroke(); ctx.globalAlpha = 1; }
+        ctx.fillStyle = k === active ? MONOKAI.YELLOW : MONOKAI.TEXT_DIM; ctx.font = '600 9px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(lab, x + g.lane / 2, h - 3);
+    });
+    // curve (filled)
+    const pts = [];
+    const seg = (x0, x1, from, to) => { for (let k = 0; k <= 32; k++) { const t = k / 32; pts.push([x0 + (x1 - x0) * t, g.Y(from + (to - from) * envShape(curve, t))]); } };
+    pts.push([g.X0, g.Y(0)]);
+    seg(g.X0, g.xA, 0, 1);
+    seg(g.X0 + g.lane, g.xD, 1, g.S); pts.splice(pts.length - 33, 0, [g.X0 + g.lane, g.Y(1)]); // hold peak to the decay lane
+    pts.push([g.xH, g.Y(g.S)]);
+    seg(g.X0 + 3 * g.lane, g.xR, g.S, 0); pts.splice(pts.length - 33, 0, [g.X0 + 3 * g.lane, g.Y(g.S)]);
+    pts.push([g.w - ENV_PAD.r, g.Y(0)]);
+    ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.strokeStyle = MONOKAI.YELLOW; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.lineTo(g.w - ENV_PAD.r, g.Y(0)); ctx.lineTo(g.X0, g.Y(0)); ctx.closePath();
+    ctx.globalAlpha = 0.12; ctx.fillStyle = MONOKAI.YELLOW; ctx.fill(); ctx.globalAlpha = 1;
+    // live level: dot on the curve in the active stage
     const lv = out(node, 'out');
-    if (typeof lv === 'number') { // current level as a bar on the right edge
-        ctx.fillStyle = MONOKAI.ACCENT; ctx.globalAlpha = 0.85;
-        ctx.fillRect(w - 5, Y(lv), 3, h - pad - Y(lv)); ctx.globalAlpha = 1;
+    if (typeof lv === 'number' && stage) {
+        const inv = (from, to) => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2, v = from + (to - from) * envShape(curve, m); ((to > from) ? v < lv : v > lv) ? (lo = m) : (hi = m); } return lo; };
+        let x;
+        if (stage === 1) x = g.X0 + inv(0, 1) * (g.xA - g.X0);
+        else if (stage === 2) x = g.X0 + g.lane + inv(1, g.S) * (g.xD - g.X0 - g.lane);
+        else if (stage === 3) x = g.X0 + 2 * g.lane + g.lane / 2;
+        else x = g.X0 + 3 * g.lane + inv(g.S, 0) * (g.xR - g.X0 - 3 * g.lane);
+        ctx.strokeStyle = MONOKAI.ACCENT; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 3]);
+        ctx.beginPath(); ctx.moveTo(g.X0, g.Y(lv)); ctx.lineTo(g.w - ENV_PAD.r, g.Y(lv)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+        ctx.fillStyle = MONOKAI.ACCENT; ctx.beginPath(); ctx.arc(x, g.Y(lv), 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    // handles
+    for (const hd of envHandles(node, g)) {
+        const hot = ie.hot === hd.id || ie.drag?.id === hd.id;
+        ctx.fillStyle = hot ? MONOKAI.ACCENT : MONOKAI.BG_DARKER; ctx.strokeStyle = hot ? MONOKAI.ACCENT : MONOKAI.YELLOW; ctx.lineWidth = 1.75;
+        ctx.beginPath(); ctx.arc(hd.x, hd.y, hot ? 5 : 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // tooltip-style value while hovering / dragging
+    const show = envHandles(node, g).find((hd) => hd.id === (ie.drag?.id || ie.hot));
+    if (show) {
+        ctx.font = '600 10px ui-monospace, Menlo, monospace'; ctx.textBaseline = 'top';
+        const tw = ctx.measureText(show.label).width + 8, tx = Math.max(2, Math.min(w - tw - 2, show.x - tw / 2)), ty = Math.max(1, show.y - 22);
+        ctx.fillStyle = MONOKAI.SURFACE; ctx.fillRect(tx, ty, tw, 15); ctx.fillStyle = MONOKAI.TEXT; ctx.textAlign = 'left'; ctx.fillText(show.label, tx + 4, ty + 2);
     }
 }
+function envHandles(node, g) {
+    const hs = [
+        { id: 'attack', x: g.xA, y: g.Y(1), label: `A ${fmtTime(g.A)}` },
+        { id: 'decay', x: g.xD, y: g.Y(g.S), label: `D ${fmtTime(g.D)} · S ${g.S.toFixed(2)}` },
+        { id: 'release', x: g.xR, y: g.Y(0), label: `R ${fmtTime(g.R)}` },
+    ];
+    if (g.trig) hs.push({ id: 'hold', x: g.xH, y: g.Y(g.S), label: `hold ${fmtTime(g.H)}` });
+    return hs;
+}
+function initEnvelopeEditor(node) {
+    const ie = node.internalElements, c = ie.canvas;
+    c.dataset.nodrag = '1';
+    const local = (e) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * (c.clientWidth / r.width), y: (e.clientY - r.top) * (c.clientHeight / r.height) }; };
+    const pick = (p) => { const g = envGeom(node); let best = null, bd = 12; for (const hd of envHandles(node, g)) { const d = Math.hypot(hd.x - p.x, hd.y - p.y); if (d < bd) { bd = d; best = hd; } } return best; };
+    c.addEventListener('pointermove', (e) => {
+        if (ie.drag) return;
+        const hd = pick(local(e));
+        if ((hd?.id || null) !== (ie.hot || null)) { ie.hot = hd?.id || null; c.style.cursor = hd ? (hd.id === 'decay' ? 'move' : 'ew-resize') : 'default'; drawEnvelope(node); }
+    });
+    c.addEventListener('pointerleave', () => { if (!ie.drag && ie.hot) { ie.hot = null; drawEnvelope(node); } });
+    c.addEventListener('pointerdown', (e) => {
+        const hd = pick(local(e));
+        if (!hd || e.button !== 0) return;
+        e.stopPropagation(); e.preventDefault();
+        notifyUserEdit('envelope-drag');
+        ie.drag = hd;
+        c.setPointerCapture?.(e.pointerId);
+        document.body.classList.add('no-select');
+        const move = (ev) => {
+            const p = local(ev), g = envGeom(node), fIn = (lane) => (p.x - (g.X0 + lane * g.lane)) / g.lane;
+            const upd = {};
+            const wired = (key) => { const h = node.inputs.find((x) => x.key === key); return h && engine.isInputWired(h); };
+            const setT = (key, f, max) => { if (!wired(key)) upd[key] = +Math.min(max, fToT(Math.max(0, f))).toPrecision(3); };
+            if (hd.id === 'attack') setT('attack', fIn(0), 10);
+            else if (hd.id === 'decay') { setT('decay', fIn(1), 10); if (!wired('sustain')) upd.sustain = +Math.max(0, Math.min(1, 1 - (p.y - ENV_PAD.t) / g.ph)).toFixed(3); }
+            else if (hd.id === 'release') setT('release', fIn(3), 20);
+            else if (hd.id === 'hold') setT('hold', fIn(2), 10);
+            if (Object.keys(upd).length) node.updateState(upd);
+        };
+        const up = () => { c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', up); c.removeEventListener('pointercancel', up); ie.drag = null; document.body.classList.remove('no-select'); drawEnvelope(node); };
+        c.addEventListener('pointermove', move); c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    });
+}
+/** Segmented buttons [A|B|C] writing state[key]. */
+function segmented(node, el, key, items, title) {
+    const g = document.createElement('div');
+    g.className = 'segmented'; g.title = title || '';
+    const btns = items.map(([value, label, tip]) => {
+        const b = createButton(label, () => node.updateState({ [key]: value }));
+        b.dataset.value = value; if (tip) b.title = tip;
+        g.appendChild(b); return b;
+    });
+    el.appendChild(g);
+    const sync = (v) => btns.forEach((b) => b.classList.toggle('on', b.dataset.value === v));
+    sync(node.state[key]);
+    return sync;
+}
+
 export const envelope = defineNode({
     title: (s) => `Envelope · ${s.mode === 'TRIGGER' ? 'trigger' : 'gate'}`,
     palette: 'Envelope (ADSR)',
     category: CAT,
-    description: 'ADSR envelope (0..1). GATE: sustains while the gate is high. TRIGGER: each rising edge plays the whole envelope, sustaining for Hold. Retriggers start from the current level (no clicks).',
+    description: 'ADSR envelope (0..1). Drag the points on the graph: peak = attack, knee = decay + sustain, end = release (TRIGGER: the sustain end = hold). GATE sustains while the gate is high; TRIGGER plays the whole envelope on each rising edge. Retriggers start from the current level (no clicks).',
+    width: 270,
     outputs: [{ key: 'out', name: 'Out', type: 'float' }],
-    options: [
-        { key: 'mode', label: 'Mode', kind: 'select', options: ['GATE', 'TRIGGER'], default: 'GATE' },
-        { key: 'curve', label: 'Curve', kind: 'select', options: ['EXP', 'LINEAR', 'SMOOTH'], default: 'EXP', labels: { EXP: 'Exponential (analog)', LINEAR: 'Linear', SMOOTH: 'Smoothstep' } },
-    ],
+    state: { mode: 'GATE', curve: 'EXP' },
     params: [
-        { key: 'attack', label: 'Attack', unit: 's', min: 0.0005, max: 10, default: 0.01, log: true, precision: 3 },
-        { key: 'decay', label: 'Decay', unit: 's', min: 0.0005, max: 10, default: 0.2, log: true, precision: 3 },
-        { key: 'sustain', label: 'Sustain', min: 0, max: 1, default: 0.6, precision: 2 },
-        { key: 'release', label: 'Release', unit: 's', min: 0.0005, max: 20, default: 0.4, log: true, precision: 3 },
+        { key: 'attack', label: 'A', port: 'Attack', unit: 's', min: 0.0005, max: 10, default: 0.01, log: true, precision: 3 },
+        { key: 'decay', label: 'D', port: 'Decay', unit: 's', min: 0.0005, max: 10, default: 0.2, log: true, precision: 3 },
+        { key: 'sustain', label: 'S', port: 'Sustain', min: 0, max: 1, default: 0.6, precision: 2 },
+        { key: 'release', label: 'R', port: 'Release', unit: 's', min: 0.0005, max: 20, default: 0.4, log: true, precision: 3 },
         { key: 'hold', label: 'Hold', unit: 's', min: 0, max: 10, default: 0.25, precision: 2, visible: (s) => s.mode === 'TRIGGER' },
     ],
     inputs: [{ key: 'gate', name: 'Gate', type: 'boolean' }],
-    header(node, el) { node.internalElements.canvas = makeCanvas(el, 'env-canvas', 54); },
-    onCreate(node) { requestAnimationFrame(() => drawEnvelope(node)); },
-    onState(node) { drawEnvelope(node); },
-    onTelemetry(node) { drawEnvelope(node); },
+    header(node, el) {
+        const ie = node.internalElements;
+        node.element.classList.add('env-node');
+        ie.canvas = makeCanvas(el, 'env-editor', 104);
+        const row = document.createElement('div'); row.className = 'inline-controls env-modes';
+        ie.syncMode = segmented(node, row, 'mode', [['GATE', 'Gate', 'Sustain while the gate is high'], ['TRIGGER', 'Trig', 'Each rising edge plays the whole envelope (sustain for Hold)']]);
+        ie.syncCurve = segmented(node, row, 'curve', [['EXP', 'Exp', 'Analog-style exponential segments'], ['LINEAR', 'Lin', 'Straight lines'], ['SMOOTH', 'S', 'Smoothstep']]);
+        el.appendChild(row);
+    },
+    onCreate(node) { initEnvelopeEditor(node); requestAnimationFrame(() => drawEnvelope(node)); },
+    onState(node, o, n) {
+        const ie = node.internalElements;
+        if (o.mode !== n.mode) ie.syncMode(n.mode);
+        if (o.curve !== n.curve) ie.syncCurve(n.curve);
+        drawEnvelope(node);
+    },
+    onTelemetry(node, tels) {
+        for (const t of tels) { const r = t.reports?.[node.id]; if (r) node.internalElements.stage = r.stage; }
+        drawEnvelope(node);
+    },
     onTheme(node) { drawEnvelope(node); },
 });
 

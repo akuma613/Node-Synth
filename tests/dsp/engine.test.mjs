@@ -219,6 +219,8 @@ for (const mode of ['LP', 'HP', 'BP', 'NOTCH']) {
     near(out(e, 'kb', 'freq'), 440, 1e-9, 'keyboard: 9 semitones above C4 = A4'); ok(out(e, 'kb', 'gate') === 1, 'keyboard gate high');
     e.handle({ t: 'params', list: [['kb', 'held', [9, 12]]] }); const g = run(e, 300, 'kb', 'gate');
     ok(g[0] === 0 && g[299] === 1, 'keyboard retriggers the gate for a legato note');
+    e.handle({ t: 'params', list: [['kb', 'held', [9]]] }); const g2 = run(e, 300, 'kb', 'gate');
+    ok(g2.every((v) => v === 1) && Math.abs(out(e, 'kb', 'freq') - 440) < 1e-9, 'releasing one of two keys falls back to the other without retriggering');
     const q = make({ q: ['quantize', { in: 450, amount: 261.63, enabled: true, mode: 'SCALE', scaleType: 'MAJOR' }], q2: ['quantize', { in: 0.37, amount: 0.25, enabled: true, mode: 'FLOAT' }] }, []);
     run(q, 2); near(out(q, 'q', 'out'), 440, 0.01, 'quantize snaps 450 Hz to A4 in C major'); near(out(q, 'q2', 'out'), 0.25, 1e-12, 'quantize rounds to step');
     const k = make({ k: ['key88', { index: 40 }] }, []); run(k, 2);
