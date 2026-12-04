@@ -96,15 +96,15 @@ function moreButton(node, el, open) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Button: a big pad. Toggle (click flips) or Momentary (on while held). Outputs On / Off values.
+// Button: a plain rounded square (like the Colour node), red off / green on. Toggle or Momentary.
 // ---------------------------------------------------------------------------------------------------
-const BTN_MIN = 64, BTN_MAX = 400;
+const BTN_MIN = 40, BTN_MAX = 400;
 export const input = {
     title: 'Button',
     paletteLabel: 'Button (toggle / momentary)',
     category: CAT,
     description: 'A pad to play your patch: click to toggle, or set it to Momentary (on while held). Outputs the On value when on, the Off value when off (1 / 0 by default). Settings: hover and click ⋯. Space or Enter presses it when it has focus.',
-    defaultState: { value: 0, momentary: false, name: 'Button', onValue: 1, offValue: 0, size: 104 },
+    defaultState: { value: 0, momentary: false, name: 'Button', onValue: 1, offValue: 0, size: 96 },
     handles: { inputs: [], outputs: [{ name: 'Out', dataType: DATA_TYPE_BOOLEAN, key: 'out' }] },
     buildUI(node, el) {
         const ie = node.internalElements;
@@ -155,8 +155,7 @@ export const input = {
     },
 };
 function applyBtnSize(node) {
-    node.element.style.width = `${node.state.size}px`;
-    node.internalElements.pad.style.height = `${node.state.size - 16}px`;
+    node.element.style.width = `${node.state.size}px`; // the pad is square (CSS aspect-ratio)
     window.appModules?.connectionManager?.updateConnectionsForNodeMovement(node.id);
 }
 

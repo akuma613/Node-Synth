@@ -921,26 +921,28 @@ body.pill-dragging { cursor: ew-resize !important; }
 .node.ctl-node:hover .ctl-more { opacity: 1; }
 .ctl-more:hover { background: var(--control-hover); color: var(--text); }
 
-/* Button */
-.node.btn-node .node-specific-content { gap: 6px; align-items: center; }
-.node.btn-node .ctl-label { text-align: center; width: 100%; padding: 0 2px; }
-.node-specific-content button.btn-pad {
-    /* one indicator only: the cap is red when off, green when on. The well (like the slider track) never changes. */
-    position: relative; width: 100%; border-radius: 15px; border: none; cursor: pointer; outline: none;
-    background: var(--bg-deep);
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border);
-    display: flex; align-items: center; justify-content: center;
+/* Button: like the Colour node — the node IS a plain rounded square, red when off, green when on.
+   No border, no animation; the name floats underneath; settings behind ⋯ on hover. */
+.node.ctl-node.btn-node { padding: 0; border: none; background: transparent; border-radius: var(--radius-control); overflow: visible; }
+.node.ctl-node.btn-node.selected { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.node.btn-node .node-specific-content { gap: 0; }
+.node-specific-content button.btn-pad,
+.node-specific-content button.btn-pad:hover,
+.node-specific-content button.btn-pad:active,
+.node-specific-content button.btn-pad:focus,
+.node-specific-content button.btn-pad:focus-visible {
+    display: block; width: 100%; aspect-ratio: 1 / 1; height: auto; padding: 0; margin: 0;
+    border: none; outline: none; box-shadow: none; transform: none; transition: none;
+    border-radius: var(--radius-control); background: var(--state-false); cursor: pointer;
 }
-.node-specific-content button.btn-pad:hover { background: var(--bg-deep); }
-.node-specific-content button.btn-pad:active, .node-specific-content button.btn-pad:focus, .node-specific-content button.btn-pad:focus-visible { transform: none; outline: none; }
-.btn-led { /* the cap: a red circle that morphs smoothly (no overshoot) into a green rounded square when on */
-    width: 34%; max-width: 60px; aspect-ratio: 1 / 1; border-radius: 50%; background: var(--state-false);
-    transition: border-radius 0.2s ease, transform 0.2s ease, background-color 0.15s ease;
+.node-specific-content button.btn-pad.on { background: var(--state-true); }
+.btn-pad .btn-led, .btn-pad .btn-state { display: none; }
+.node.btn-node .ctl-label {
+    position: absolute; top: 100%; left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: 220px;
+    margin-top: 6px; text-align: center; padding: 0;
 }
-.btn-pad.on .btn-led { border-radius: 24%; transform: scale(1.12); background: var(--state-true); }
-.btn-pad.pressed .btn-led { transform: scale(0.88); }
-.btn-pad.on.pressed .btn-led { transform: scale(1); }
-.btn-state { display: none; }
+.node.btn-node .ctl-more { color: rgba(255, 255, 255, 0.85); }
+.node.btn-node .ctl-more:hover { background: rgba(0, 0, 0, 0.2); color: #fff; }
 
 /* Slider */
 .node.slider-node .node-specific-content { gap: 6px; }

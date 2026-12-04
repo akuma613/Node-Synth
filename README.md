@@ -42,15 +42,16 @@ Value Display lists a vector's items.
 ## Nodes
 | Group | Nodes |
 |---|---|
-| Sources | Oscillator (PolyBLEP saw/square + pulse width, PolyBLAMP triangle, sine; FM, sync), Noise (white/pink/brown), Harmonic Synth (16-partial additive, drawn with a curve), LFO (6 shapes, 0..1 and ±1 outputs, up to audio rate), Keyboard (computer keys, Z/X octave), Button (toggle / momentary pad), Slider (fader with range, step, log taper, ↔/↕), Number / Note |
+| Sources | Oscillator (PolyBLEP saw/square + pulse width, PolyBLAMP triangle, sine; FM, sync), Noise (white/pink/brown), Harmonic Synth (16-partial additive, drawn with a curve), LFO (6 shapes, 0..1 and ±1 outputs, up to audio rate), Keyboard (computer keys, Z/X octave), Button (a red / green square; toggle or momentary), Slider (fader with range, step, log taper, ↔/↕), Number / Note |
 | Control & Time | Envelope (ADSR with a draggable graph, gate/trigger modes, exponential/linear/smooth curves, click-free retrigger), Beat Sequencer, Random Walk, Sample & Hold, Glide / Slew, Envelope Follower, Change → Gate, Loop Recorder (full-rate, 60 s) |
 | Math & Logic | Math (incl. MUL as ring-mod/VCA, comparisons), Map Range, Quantize (step or musical scale), Piano Key → Freq, Logic Gate, Latch, Switch, Float → Vector, Vector → Float |
 | Effects | Filter (zero-delay-feedback state-variable: LP/HP/BP/notch, resonance, drive), 3-band EQ (RBJ biquads), Delay (stereo, ping-pong, damping, tape-style time changes), Reverb (Dattorro plate), Chorus / Flanger, Distortion (anti-aliased tanh / hard clip / wavefolder / tube), Compressor (soft knee, sidechain, GR output), Bitcrusher |
 | Mix & Output | VCA, Mixer (4 ch), Panner (equal power), Audio Out (stereo, scope, spectrum, meter), Value Display, Vector → Colour, Graph Plotter |
 | Flow & Routing | Send / Receive (wireless, audio too), Selector (N → 1), Router (1 → N) |
 
-**Button** and **Slider** are chromeless controls for playing a patch: the node is the control (drag it by its
-frame or label; the corner grip resizes it). Hover and click **⋯** for settings: the Button's name, Toggle /
+**Button** and **Slider** are chromeless controls for playing a patch: the node is the control. The Button is a
+plain rounded square like the Colour node: red when off, green when on, its name floating underneath (drag the
+Slider by its frame or label; the corner grip resizes either). Hover and click **⋯** for settings: the Button's name, Toggle /
 Momentary and On / Off output values; the Slider's name, start / end, step, reset value, linear / log taper and
 direction. Sliders: click or drag the track (Shift = fine), scroll to nudge, double-click to reset; arrow keys
 when focused. A focused Button presses with Space / Enter.
