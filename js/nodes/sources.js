@@ -9,38 +9,6 @@ import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out, eff, noteName
 const CAT = NODE_CATEGORIES.SOURCE;
 
 // ---------------------------------------------------------------------------------------------------
-export const input = defineNode({
-    title: 'Toggle',
-    palette: 'Toggle / Button (0/1)',
-    category: CAT,
-    description: 'A switch (click to toggle) or, in Momentary mode, a button that is 1 while held.',
-    outputs: [{ key: 'out', name: 'Out', type: 'boolean' }],
-    options: [{ key: 'momentary', label: 'Momentary', kind: 'toggle', default: false, title: 'Output 1 only while the button is held' }],
-    state: { value: 0 },
-    build(node, el) {
-        const btn = createButton('0', () => { if (!node.state.momentary) node.updateState({ value: node.state.value ? 0 : 1 }); });
-        btn.className = 'node-toggle-display-button';
-        const down = () => { if (node.state.momentary) { notifyUserEdit('button'); node.updateState({ value: 1 }); } };
-        const up = () => { if (node.state.momentary && node.state.value) node.updateState({ value: 0 }); };
-        btn.addEventListener('pointerdown', down);
-        btn.addEventListener('pointerup', up);
-        btn.addEventListener('pointerleave', up);
-        const row = document.createElement('div');
-        row.className = 'inline-controls centered-row';
-        row.appendChild(btn);
-        el.appendChild(row);
-        node.internalElements.btn = btn;
-    },
-    onState(node, o, n) { if (o.momentary !== n.momentary && n.value) node.updateState({ value: 0 }); },
-    display(node) {
-        const b = node.internalElements.btn;
-        if (!b) return;
-        b.textContent = node.state.momentary ? (node.state.value ? 'HELD · 1' : 'PRESS') : String(node.state.value ? 1 : 0);
-        b.classList.toggle('active-toggle', !!node.state.value);
-    },
-});
-
-// ---------------------------------------------------------------------------------------------------
 export const float_input = defineNode({
     title: 'Number',
     palette: 'Number / Note',

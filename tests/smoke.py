@@ -71,7 +71,7 @@ with open_app(repo) as (page, logs):
     page.keyboard.up('h'); page.wait_for_timeout(250)
     k['gUp'] = page.evaluate("T.out(kb, 'gate')")
     check(abs(k['f'] - 440) < 0.01 and k['g'] == 1 and k['gUp'] == 0 and k['pressed'] and 'A4' in k['info'], f"keyboard: H plays A4 while held ({k})")
-    b = page.evaluate("(() => { const r = btn.internalElements.btn.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()")
+    b = page.evaluate("(() => { const r = btn.internalElements.pad.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()")
     page.mouse.move(b['x'], b['y']); page.mouse.down(); page.wait_for_timeout(200)
     held = page.evaluate("T.out(btn, 'out')"); page.mouse.up(); page.wait_for_timeout(200)
     check(held == 1 and page.evaluate("T.out(btn, 'out')") == 0, 'momentary button is 1 only while held')

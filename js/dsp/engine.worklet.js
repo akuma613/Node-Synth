@@ -221,8 +221,11 @@ const K = (type, def) => { KERNELS[type] = def; return def; };
 const range = (prefix, n, from = 0) => Array.from({ length: n }, (_, k) => `${prefix}${k + from}`);
 
 // ---- Logic & values --------------------------------------------------------------------------------
-K('input', { outs: ['out'], params: ['value'], init: () => ({}),
-    tick(st, i, o, nd) { o[0] = hi(+nd.p.value || 0) ? 1 : 0; } });
+K('input', { outs: ['out'], params: ['value', 'onValue', 'offValue'], init: () => ({}),
+    tick(st, i, o, nd) { const p = nd.p; o[0] = hi(+p.value || 0) ? (p.onValue ?? 1) : (p.offValue ?? 0); } });
+// Slider: outputs its value, smoothed (~12 ms) so moving it never clicks.
+K('slider', { ins: ['value'], outs: ['out'], smooth: ['value'], defaults: { value: 0.5 }, init: () => ({}),
+    tick(st, i, o) { o[0] = i[0]; } });
 
 K('float_input', { outs: ['out'], params: ['value'], init: () => ({}),
     tick(st, i, o, nd) { o[0] = +nd.p.value || 0; } });

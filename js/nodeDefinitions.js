@@ -10,6 +10,7 @@ import * as effects from './nodes/effects.js';
 import * as mix from './nodes/mix.js';
 import * as flow from './nodes/flow.js';
 import * as vectors from './nodes/vectors.js';
+import * as controls from './nodes/controls.js';
 
 export const nodeDefinitions = {
     // Sources
@@ -18,8 +19,9 @@ export const nodeDefinitions = {
     harmonic_synth: sources.harmonic_synth,
     lfo: sources.lfo,
     keyboard_input: sources.keyboard_input,
+    input: controls.input,
+    slider: controls.slider,
     float_input: sources.float_input,
-    input: sources.input,
     // Control & Time
     envelope: control.envelope,
     beat_sequencer: control.beat_sequencer,

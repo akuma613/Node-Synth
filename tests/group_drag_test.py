@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function('window.appModules && window.appModules.ready')
     pg.evaluate("""() => { const M = window.appModules; const t = document.getElementById('workspace').style.transform.match(/translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/);
         const place = (ty, x, y) => M.nodeManager.addNodeToWorkspace(ty, x - +t[1], y - +t[2]);
-        window.n1 = place('lfo', 260, 60); window.n2 = place('math_op', 560, 60); window.n3 = place('output', 860, 60); window.n4 = place('input', 260, 380);
+        window.n1 = place('lfo', 260, 60); window.n2 = place('math_op', 560, 60); window.n3 = place('output', 860, 60); window.n4 = place('noise', 260, 380);
         const C = M.connectionManager; C.startConnectionDrawing(n1.outputs[0]); C.finaliseConnection(n2.inputs[0].element);
         window.title = (n) => { const r = n.titleEl.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
         window.pos = () => [n1, n2, n3, n4].map(n => [n.x, n.y]);
