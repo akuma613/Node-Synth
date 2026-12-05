@@ -59,7 +59,7 @@ export function startConnectionDrawing(fromHandleObj) {
     const x1 = r1.left + r1.width / 2 - rC.left;
     const y1 = r1.top + r1.height / 2 - rC.top;
     const tempPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    tempPath.setAttribute('d', getBezierPath(x1, y1, x1, y1));
+    tempPath.setAttribute('d', getBezierPath(x1, y1, x1, y1, window.appModules?.workspaceManager?.getScale?.() || 1));
     tempPath.classList.add('temp-line');
     if (connectionsSvg) connectionsSvg.appendChild(tempPath);
     pendingConnection = { fromHandle: fromHandleObj, tempPathElem: tempPath };
@@ -76,7 +76,7 @@ export function updatePendingConnectionPath(mouseX_page, mouseY_page) {
     const y1 = fromRect.top + fromRect.height / 2 - containerRect.top;
     const x2 = mouseX_page - containerRect.left;
     const y2 = mouseY_page - containerRect.top;
-    pendingConnection.tempPathElem.setAttribute('d', getBezierPath(x1, y1, x2, y2));
+    pendingConnection.tempPathElem.setAttribute('d', getBezierPath(x1, y1, x2, y2, window.appModules?.workspaceManager?.getScale?.() || 1));
 }
 
 export function finaliseConnection(targetElement) {
@@ -360,15 +360,16 @@ export function updateConnectionPath(connection) {
     }
     let d;
     const segments = [];
+    const z = window.appModules?.workspaceManager?.getScale?.() || 1;
     if (pts.length === 2) {
-        d = getBezierPath(x1, y1, x2, y2);
-        const off = Math.max(25, Math.min(120, Math.abs(x2 - x1) * 0.45));
+        d = getBezierPath(x1, y1, x2, y2, z);
+        const off = Math.max(25 * z, Math.min(120 * z, Math.abs(x2 - x1) * 0.45));
         segments.push([{ x: x1, y: y1 }, { x: x1 + off, y: y1 }, { x: x2 - off, y: y2 }, { x: x2, y: y2 }]);
     } else {
         d = `M ${x1} ${y1}`;
         for (let i = 0; i < pts.length - 1; i++) {
             const a = pts[i], b = pts[i + 1];
-            const L = Math.max(20, Math.min(120, Math.hypot(b.x - a.x, b.y - a.y) * 0.4));
+            const L = Math.max(20 * z, Math.min(120 * z, Math.hypot(b.x - a.x, b.y - a.y) * 0.4));
             const c1 = { x: a.x + a.dx * L, y: a.y + a.dy * L }, c2 = { x: b.x - b.dx * L, y: b.y - b.dy * L };
             d += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`;
             segments.push([{ x: a.x, y: a.y }, c1, c2, { x: b.x, y: b.y }]);

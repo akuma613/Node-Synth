@@ -265,32 +265,32 @@ body.no-select, body.no-select * { user-select: none !important; }
 }
 #connections-svg path {
     fill: none;
-    stroke-width: 2.5;
+    stroke-width: calc(2.5px * var(--zoom, 1)); /* wires scale with the nodes (--zoom set by workspaceManager) */
     stroke-linecap: round;
     pointer-events: none; /* the invisible .connection-hit twin receives the mouse */
-    transition: stroke 0.12s ease, stroke-width 0.12s ease;
+    transition: stroke 0.12s ease; /* no width transition: wires follow zoom instantly */
 }
-#connections-svg path.connection-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+#connections-svg path.connection-hit { stroke: transparent; stroke-width: max(8.4px, calc(14px * var(--zoom, 1))); pointer-events: stroke; cursor: pointer; }
 /* Wire colour = the data type, matching the handles at each end */
 #connections-svg path.connection-boolean { stroke: var(--type-bool); }
 #connections-svg path.connection-float { stroke: var(--type-float); }
 #connections-svg path.connection-generic { stroke: var(--type-generic); }
 #connections-svg path.connection-signal { stroke: var(--type-signal); }
-#connections-svg path.connection-vector { stroke: var(--type-vector); stroke-width: 5px; stroke-dasharray: none; opacity: 0.9; }
+#connections-svg path.connection-vector { stroke: var(--type-vector); stroke-width: calc(5px * var(--zoom, 1)); stroke-dasharray: none; opacity: 0.9; }
 #connections-svg path.connection-true { stroke: var(--state-true) !important; }
 #connections-svg path.connection-false { stroke: var(--state-false) !important; }
-#connections-svg path.connection-hover { stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--text-dim)); }
-#connections-svg path.connection-vector.connection-hover { stroke-width: 7; }
+#connections-svg path.connection-hover { stroke-width: calc(4.5px * var(--zoom, 1)); filter: drop-shadow(0 0 3px var(--text-dim)); }
+#connections-svg path.connection-vector.connection-hover { stroke-width: calc(7px * var(--zoom, 1)); }
 /* the wire a dragged node will be inserted into on drop */
-#connections-svg path.connection-insert { stroke: var(--accent) !important; stroke-width: 5; stroke-dasharray: 3, 5; animation: flow-animation 0.4s linear infinite; filter: drop-shadow(0 0 4px var(--accent)); }
+#connections-svg path.connection-insert { stroke: var(--accent) !important; stroke-width: calc(5px * var(--zoom, 1)); stroke-dasharray: calc(3px * var(--zoom, 1)), calc(5px * var(--zoom, 1)); animation: flow-animation 0.4s linear infinite; filter: drop-shadow(0 0 4px var(--accent)); }
 #connections-svg path.connection-selected {
     stroke: var(--accent) !important;
-    stroke-width: 4.5;
-    stroke-dasharray: 10, 4;
+    stroke-width: calc(4.5px * var(--zoom, 1));
+    stroke-dasharray: calc(10px * var(--zoom, 1)), calc(4px * var(--zoom, 1));
     animation: flow-animation 0.6s linear infinite;
     filter: drop-shadow(0 0 4px var(--accent));
 }
-#connections-svg path.temp-line { stroke: var(--accent); stroke-dasharray: 5, 5; stroke-width: 2; }
+#connections-svg path.temp-line { stroke: var(--accent); stroke-dasharray: calc(5px * var(--zoom, 1)), calc(5px * var(--zoom, 1)); stroke-width: calc(2px * var(--zoom, 1)); }
 @keyframes flow-animation { to { stroke-dashoffset: -11; } }
 
 /* ---------- 4. Palette --------------------------------------------------- */
@@ -1082,11 +1082,11 @@ body.pill-dragging { cursor: ew-resize !important; }
 
 /* Zip ties: straps that bundle wires (see js/zipTies.js) */
 #workspace-container.zip-mode, #workspace-container.zip-mode * { cursor: crosshair !important; }
-#connections-svg .zip-cut-line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6, 4; pointer-events: none; }
+#connections-svg .zip-cut-line { stroke: var(--accent); stroke-width: calc(2px * var(--zoom, 1)); stroke-dasharray: calc(6px * var(--zoom, 1)), calc(4px * var(--zoom, 1)); pointer-events: none; }
 #connections-svg .zip-tie line { stroke-linecap: round; fill: none; }
 #connections-svg .zip-tie .zip-strap-outline { stroke: var(--surface); pointer-events: none; }
-#connections-svg .zip-tie .zip-strap { pointer-events: none; transition: stroke-width 0.1s; }
-#connections-svg .zip-tie .zip-strap-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: grab; }
+#connections-svg .zip-tie .zip-strap { pointer-events: none; }
+#connections-svg .zip-tie .zip-strap-hit { stroke: transparent; stroke-width: max(10.8px, calc(18px * var(--zoom, 1))); pointer-events: stroke; cursor: grab; }
 #connections-svg .zip-tie:hover .zip-strap-outline { stroke: var(--text); }
 #connections-svg .zip-tie.selected .zip-strap-outline { stroke: var(--accent); }
 #connections-svg .zip-tie .zip-label {

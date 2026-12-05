@@ -267,6 +267,7 @@ export function zoomAtPoint(mouseX_container, mouseY_container, factor) {
 export function applyTransformAndGrid() {
     if (!workspace || !workspaceContainer) return; // Guard
     workspace.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+    connectionsSvg?.style.setProperty('--zoom', scale); // wires and zip ties scale with the nodes (style.css)
     
     const currentGridSpacing = BASE_GRID_SPACING * scale;
     const currentDotSize = Math.max(1, GRID_DOT_SIZE * (scale > 0.5 ? 1 : scale * 2));

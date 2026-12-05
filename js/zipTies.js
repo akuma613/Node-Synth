@@ -226,14 +226,14 @@ function renderTie(tie) {
         layer().appendChild(tie.el);
     }
     const [p, q] = strapEnds(tie);
-    const w = Math.max(4, Math.min(10, 6.5 * getScale()));
+    const w = 6.5 * getScale(); // scales with the nodes, like the wires
     for (const cls of ['zip-strap-outline', 'zip-strap', 'zip-strap-hit']) {
         const ln = tie.el.querySelector(`.${cls}`);
         ln.setAttribute('x1', p.x); ln.setAttribute('y1', p.y); ln.setAttribute('x2', q.x); ln.setAttribute('y2', q.y);
     }
     tie.el.querySelector('.zip-strap').style.strokeWidth = w;
     tie.el.querySelector('.zip-strap').style.stroke = tie.color;
-    tie.el.querySelector('.zip-strap-outline').style.strokeWidth = w + 3;
+    tie.el.querySelector('.zip-strap-outline').style.strokeWidth = w + 3 * getScale();
     tie.el.classList.toggle('selected', selected.has(tie.id));
     const label = tie.el.querySelector('.zip-label');
     const sel = selected.has(tie.id);

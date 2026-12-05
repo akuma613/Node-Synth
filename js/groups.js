@@ -709,11 +709,13 @@ export async function setDirectory(handle) {
     emit();
 }
 
-let saving = false;
+let saving = null; // the save in progress (a new call waits for it, then saves again)
 /** Write changed definitions to the folder (and remove files of deleted ones). Returns the number of writes. */
 export async function saveLibrary() {
-    if (!dir || saving) return 0;
-    saving = true;
+    while (saving) await saving.catch(() => {});
+    if (!dir) return 0;
+    let done;
+    saving = new Promise((r) => { done = r; });
     let n = 0;
     try {
         commitLive();
@@ -738,7 +740,7 @@ export async function saveLibrary() {
             n++;
         }
     } catch (e) { console.error('Saving the group library failed', e); }
-    finally { saving = false; }
+    finally { const p = saving; saving = null; done(); void p; }
     return n;
 }
 const fileNameFor = (d) => `${d.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim() || d.id}${EXT}`;

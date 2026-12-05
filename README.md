@@ -129,13 +129,15 @@ remembered.
   Audio wires and ports are ink. Control values are blue, vectors yellow, and gates turn green while high. One bold
   **accent** marks what's live: the playhead, the firing step, a held key, the selection.
   - Ports are patch-bay jacks.
-  - The Slider is a tape-machine fader with a tick ruler.
+  - The Slider is a tape-machine fader with a tick ruler. The Button is its sibling: the same body and label,
+    holding one chunky recorder key whose round cap has a status dot (red when off, green when on). The key sits
+    pressed in while on. Classic keeps the plain red/green square.
   - The Keyboard has Teenage-Engineering-style keys.
   - The transport is a recorder: chunky keys, tape reels that turn while it plays, a big timer, a speaker grille,
     and the timeline as a screen strip.
   - The Loop Recorder is a cassette whose reels turn while it rolls.
   Options: **Body** (Light, an aluminium device with black screens; or Dark), **Accent** (orange, red, yellow, green,
-  blue) and **Numbers** (dot-matrix or light sans for the Value, Counter and transport timer). Everything follows
+  blue) and **Numbers** (dot-matrix or light sans for the Value and Counter; the transport timer is always sans). Everything follows
   one grid: a 4 px unit, 8/12/16 spacing, 28 px controls, 10 px screen corners and 16 px body corners.
 - **Classic**: the original look, with its themes (Monokai, Midnight, Daylight, Dracula, Nord, Solarized Dark,
   Synthwave, Paper).
@@ -225,6 +227,9 @@ Copy/paste (Ctrl/Cmd+C, V) keeps the wires between the copied nodes; wires to no
 are not copied.
 Hover a wire to highlight it, click to select it, Delete removes it. Dropping a wire on a connected input
 replaces the old wire (Mixer and effect inputs accept several, which are summed).
+Wires and zip ties scale with zoom like everything else: same thickness and curve shape relative to the nodes at
+any zoom level.
+
 **Box select:** Shift+drag on empty space draws a box. The nodes and zip ties it touches are added to the
 selection. Dragging any selected node, or a selected zip tie, moves everything selected together. A plain drag on
 empty space still pans, and a plain click clears the selection.

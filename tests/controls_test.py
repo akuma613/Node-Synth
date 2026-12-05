@@ -9,7 +9,7 @@ def check(name, ok, detail=''):
     print(('PASS  ' if ok else 'FAIL  ') + name + (f'  {detail}' if detail else ''))
     if not ok: fails.append(name)
 
-with open_app(repo, viewport=(1300, 800)) as (pg, logs):
+with open_app(repo, viewport=(1300, 800), skin='classic') as (pg, logs):  # the Classic button: a plain red/green square (Studio's is checked in design_test)
     pg.evaluate("""async () => { window.btn = T.add('input', 80, 80); window.sl = T.add('slider', 360, 100); window.vs = T.add('slider', 760, 60);
         window.d1 = T.add('output', 1000, 60); window.d2 = T.add('output', 1000, 260); T.link(btn, 'out', d1, 'in'); T.link(sl, 'out', d2, 'in');
         vs.updateState({ orient: 'V', name: 'Cutoff', min: 20, max: 20000, taper: 'log', value: 1000, reset: 1000 }); await T.settle(200); }""")

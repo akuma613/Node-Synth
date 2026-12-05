@@ -25,6 +25,22 @@ with open_app(repo, viewport=(1400, 900)) as (pg, logs):
     check('the footer offers Design, Body, Accent, Numbers', d['footer'] == ['Design', 'Body', 'Accent', 'Numbers'], json.dumps(d['footer']))
     scr = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--screen-bg').trim()")
     check('light body keeps black screens for canvases', scr == '#0b0b0b', scr)
+    r = pg.evaluate("""async () => { const b = T.add('input', 200, 420); b.updateState({ name: 'Mute' }); await T.settle(50);
+        const pad = b.internalElements.pad, led = pad.querySelector('.btn-led'), lab = b.internalElements.label;
+        const dot = () => getComputedStyle(led, '::after').backgroundColor, out = [];
+        out.push({ dot: dot(), y: pad.getBoundingClientRect().y });
+        pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); pad.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        await T.settle(30); out.push({ dot: dot(), y: pad.getBoundingClientRect().y, on: b.state.value });
+        const body = getComputedStyle(b.element);
+        return { out, labelAbove: lab.getBoundingClientRect().bottom <= pad.getBoundingClientRect().top, radius: body.borderTopLeftRadius, padding: body.paddingTop }; }""")
+    check('Studio button: Slider-style body with the label on top, a key whose dot is red off / green on and sits in when on',
+          r['labelAbove'] and r['radius'] == '16px' and r['padding'] == '12px' and r['out'][0]['dot'] == 'rgb(255, 59, 48)'
+          and r['out'][1]['dot'] == 'rgb(31, 209, 122)' and r['out'][1]['on'] == 1 and r['out'][1]['y'] - r['out'][0]['y'] == 1, json.dumps(r))
+    t = pg.evaluate("getComputedStyle(document.querySelector('#transport-bar .tb-time')).webkitTextFillColor")
+    check('the transport timer is plain sans (never dots)', t != 'rgba(0, 0, 0, 0)', t)
+    sw = pg.evaluate("""async () => { const W = window.appModules.workspaceManager, c = window.appModules.connectionManager.connections[0] || (T.link(...(() => { const a = T.add('lfo', 100, 600), b = T.add('output', 400, 600); return [a, 'out', b, 'in']; })()), window.appModules.connectionManager.connections[0]);
+        const w = () => parseFloat(getComputedStyle(c.pathElement).strokeWidth); W.setView(0, 0, 1); const w1 = w(); W.setView(0, 0, 2); const w2 = w(); W.setView(0, 0, 1); return [w1, w2]; }""")
+    check('wires scale with zoom like everything else (2x zoom = 2x thickness)', abs(sw[1] - 2 * sw[0]) < 0.01, json.dumps(sw))
     pg.click('.design-picker .dp-swatch[data-value="blue"]')
     pg.click('.design-picker button[data-value="studio-dark"]')
     pg.click('.design-picker button[data-value="sans"]')

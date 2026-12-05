@@ -31,8 +31,9 @@ export function noteToFrequency(noteStr) {
     return A4_PITCH * Math.pow(2, (midiNoteNumber - A4_MIDI_NOTE) / 12);
 }
 
-export function getBezierPath(x1, y1, x2, y2) {
-    const offset = Math.max(25, Math.min(120, Math.abs(x2 - x1) * 0.45));
+export function getBezierPath(x1, y1, x2, y2, zoom = 1) {
+    // control-point reach is in workspace units, so a wire keeps its shape at every zoom level
+    const offset = Math.max(25 * zoom, Math.min(120 * zoom, Math.abs(x2 - x1) * 0.45));
     return `M ${x1} ${y1} C ${x1 + offset} ${y1}, ${x2 - offset} ${y2}, ${x2} ${y2}`;
 }
 
