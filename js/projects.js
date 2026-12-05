@@ -8,15 +8,17 @@
 // Browsers without folder access (Firefox, Safari) can still open a .nsynth file and download one.
 //
 // File format (version 1):
-//   { format: 'node-synth', version: 1, savedAt, view: { tx, ty, scale }, transport: { record },
-//     nodes: [{ type, x, y, ...state }],
+//   { format: 'node-synth', version: 2, savedAt, view: { tx, ty, scale }, transport: { record },
+//     nodes: [{ id, type, x, y, ...state }],
 //     connections: [{ from: [nodeIndex, portKey], to: [nodeIndex, portKey], route: [tieIndex…] }],
-//     ties: [{ x, y, angle, home, spacing, name, color, wires: [connectionIndex…] }] }
+//     ties: [{ x, y, angle, home, spacing, name, color, wires: [connectionIndex…] }],
+//     groups: [group definitions used, see js/groups.js] }      (version 1 files: no ids, no groups)
+// Node groups live next to the projects, in "Groups/<name>.nsgroup", shared by every project in the folder.
 import * as nodeManager from './nodeManager.js';
-import * as connectionManager from './connectionManager.js';
 import * as zipTies from './zipTies.js';
 import * as transport from './transport.js';
-import { getScale, getTranslateX, getTranslateY, setView, resetWorkspaceView } from './workspaceManager.js';
+import { resetWorkspaceView } from './workspaceManager.js';
+import * as groups from './groups.js';
 import { buildDefaultPatch } from './defaultProject.js';
 
 export const EXT = '.nsynth';
@@ -37,25 +39,15 @@ export function onChange(fn) { listeners.add(fn); return () => listeners.delete(
 // Serialize / restore
 // ---------------------------------------------------------------------------------------------------
 export function serializeProject() {
-    const nodes = nodeManager.nodes.filter((n) => !n._removed);
-    const index = new Map(nodes.map((n, i) => [n.id, i]));
-    const conns = connectionManager.connections.filter((c) => index.has(c.fromNode) && index.has(c.toNode));
-    const tieList = [...zipTies.ties.values()];
-    const tieIndex = new Map(tieList.map((t, i) => [t.id, i]));
+    const root = groups.rootLevel(); // the top level, even while a group is being edited
     return {
-        format: 'node-synth', version: 1,
-        view: { tx: getTranslateX(), ty: getTranslateY(), scale: getScale() },
+        format: 'node-synth', version: 2,
+        view: root.view,
         transport: { record: transport.isRecording() },
-        nodes: nodes.map((n) => { const { id, ...rest } = n.serialize(); return rest; }),
-        connections: conns.map((c) => {
-            const from = nodes[index.get(c.fromNode)], to = nodes[index.get(c.toNode)];
-            return {
-                from: [index.get(c.fromNode), from.outputs.find((h) => h.id === c.fromHandle)?.key],
-                to: [index.get(c.toNode), to.inputs.find((h) => h.id === c.toHandle)?.key],
-                route: (c.route || []).map((t) => tieIndex.get(t)).filter((i) => i !== undefined),
-            };
-        }),
-        ties: zipTies.exportTies(conns),
+        nodes: root.nodes,
+        connections: root.connections,
+        ties: root.ties,
+        groups: groups.usedDefinitions(root), // embedded copies; the folder's Groups/ files are the shared originals
     };
 }
 const contentJson = (p) => JSON.stringify({ ...p, savedAt: undefined }); // what counts as "changed"
@@ -63,21 +55,9 @@ const contentJson = (p) => JSON.stringify({ ...p, savedAt: undefined }); // what
 /** Replace the workspace with a saved project. Unknown node types are skipped (reported). */
 export function loadProjectData(data) {
     if (!data || data.format !== 'node-synth') throw new Error('Not a Node-Synth project file');
-    transport.reset();
-    zipTies.clearAll();
-    nodeManager.clearAllNodes();
-    const skipped = [];
-    const made = (data.nodes || []).map((d) => {
-        if (!window.appModules.nodeDefinitions.getNodeDefinition(d.type)) { skipped.push(d.type); return null; }
-        return nodeManager.addNodeToWorkspace(d.type, d.x, d.y, d);
-    });
-    const conns = (data.connections || []).map((c) => {
-        const from = made[c.from?.[0]], to = made[c.to?.[0]];
-        const oh = from?.outputs.find((h) => h.key === c.from[1]), ih = to?.inputs.find((h) => h.key === c.to[1]);
-        return oh && ih ? connectionManager.connectHandles(oh, ih) : null;
-    });
-    zipTies.importTies(data.ties, conns, (data.connections || []).map((c) => c.route || []));
-    if (data.view) setView(data.view.tx, data.view.ty, data.view.scale);
+    groups.resetEditing();
+    groups.addDefinitions(data.groups); // groups this project uses that the folder doesn't have yet
+    const { skipped } = groups.loadLevel({ view: data.view, nodes: data.nodes, connections: data.connections, ties: data.ties }, { resetTransport: true });
     if (data.transport && typeof data.transport.record === 'boolean') transport.setRecording(data.transport.record);
     return { skipped };
 }
@@ -120,6 +100,7 @@ export async function init() {
         const h = await idbGet('vault');
         if (h) { dir = h; access = await checkAccess(h, false); }
     } catch (e) { console.warn('Could not restore the projects folder', e); }
+    if (supported && access === 'granted') await groups.setDirectory(dir);
     if (supported && access === 'granted') await reopenLast();
     if (!current && !nodeManager.nodes.length) newProject(); // first visit / nothing to reopen: starter patch
     else emit();
@@ -141,6 +122,7 @@ export async function useDirectory(handle) {
     dir = handle;
     access = await checkAccess(handle, true);
     try { await idbSet('vault', handle); } catch (e) { console.warn('Could not remember the folder', e); }
+    if (access === 'granted') await groups.setDirectory(handle);
     current = null; savedJson = contentJson(serializeProject());
     emit();
 }
@@ -148,7 +130,7 @@ export async function useDirectory(handle) {
 export async function reconnect() {
     if (!dir) return;
     access = await checkAccess(dir, true);
-    if (access === 'granted') await reopenLast();
+    if (access === 'granted') { await groups.setDirectory(dir); await reopenLast(); }
     emit();
 }
 
@@ -222,6 +204,7 @@ export async function renameProject(newName) {
 
 /** Start a new, untitled project with the starter patch (js/defaultProject.js); `blank` leaves it empty. */
 export function newProject({ blank = false } = {}) {
+    groups.resetEditing();
     transport.reset();
     zipTies.clearAll();
     nodeManager.clearAllNodes();
@@ -266,6 +249,7 @@ function startAutosave() {
     autosaveTimer = setInterval(async () => {
         const dirty = isDirty();
         if (dirty !== wasDirty) { wasDirty = dirty; emit(); }
+        if (dir && access === 'granted') groups.saveLibrary().catch((e) => console.error('Saving groups failed', e));
         if (!dirty || !current || !dir || access !== 'granted' || status === 'saving') return;
         try { await saveProject(); } catch (e) { console.error('Autosave failed', e); }
     }, AUTOSAVE_MS);

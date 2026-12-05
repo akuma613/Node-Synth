@@ -120,7 +120,7 @@ export const audio_out = defineNode({
         ie.meter = makeCanvas(el, 'level-meter', 6);
     },
     onTelemetry(node, tels) {
-        for (const t of tels) { const r = t.reports?.[node.id]; if (r) { node.internalElements.scope = r.scope; node.internalElements.peak = r.peak; } }
+        for (const t of tels) { const r = t.reports?.[engine.engineId(node.id)]; if (r) { node.internalElements.scope = r.scope; node.internalElements.peak = r.peak; } }
         drawScope(node);
     },
     display(node) {
@@ -393,7 +393,7 @@ export const graph_plotter = {
             const traces = s.live ? node.internalElements.liveTraces : node.internalElements.traces;
             traces.forEach((tr, i) => {
                 if (!engine.isInputWired(node.inputs[i] || {})) return;
-                const idx = engine.outIndex(node.id, `v${i}`, tel.layout);
+                const idx = engine.outIndex(engine.engineId(node.id), `v${i}`, tel.layout);
                 if (idx < 0) return;
                 for (let k = 0; k < s.n.length; k++) tr.push(s.n[k] / tel.sr, s.data[k * s.nv + idx]);
             });

@@ -40,7 +40,7 @@ with open_app(repo, viewport=(1300, 800)) as (pg, logs):
     text = pg.evaluate("""async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('My Synths');
         return (await (await d.getFileHandle('Bass line.nsynth')).getFile()).text(); }""")
     data = json.loads(text)
-    check('file is readable JSON in the documented format', data['format'] == 'node-synth' and data['version'] == 1 and len(data['nodes']) == 4 and len(data['connections']) == 3, f"{len(data['nodes'])} nodes")
+    check('file is readable JSON in the documented format', data['format'] == 'node-synth' and data['version'] == 2 and len(data['nodes']) == 4 and len(data['connections']) == 3, f"{len(data['nodes'])} nodes")
     check('clashing name is refused', pg.evaluate(f"{P}.saveProject('Bass line').then(ok => ok)") is True and pg.evaluate(f"(async () => {{ await {P}.newProject(); return {P}.saveProject('Bass line'); }})()") is False)
 
     # reopen: everything comes back

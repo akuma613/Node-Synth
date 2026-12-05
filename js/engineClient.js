@@ -30,16 +30,26 @@ export function portKey(h) { return h?.key || h?.paramKey || h?._internalId || h
 /** Kernel type the engine runs for a node. */
 export function kernelType(node) { return node.definition.dsp || node.type; }
 
-function engineParams(node) {
-    const k = KERNELS[kernelType(node)];
+function engineParams(node) { return engineParamsFor(kernelType(node), node.state); }
+/** The settings a kernel uses, picked from a node's state. */
+export function engineParamsFor(kType, state) {
+    const k = KERNELS[kType];
     const p = {};
     if (!k) return p;
     for (const key of [...(k.params || []), ...(k.ins || [])]) {
-        const v = node.state[key];
+        const v = state[key];
         if (v !== undefined) p[key] = v;
     }
     return p;
 }
+/** Does this kernel use this setting? */
+export function kernelUses(kType, key) { const k = KERNELS[kType]; return !!(k && (k.params?.includes(key) || k.ins?.includes(key))); }
+
+// Node groups (js/groups.js) install hooks: the engine graph is the project flattened through every group, ids of
+// nodes inside groups are prefixed with their group node's id, and a settings change may go to several copies.
+const hooks = { graph: null, resolve: null, paramTargets: null, reportId: null };
+export function setGroupHooks(h) { Object.assign(hooks, h); }
+const resolveOut = (nodeId, key) => (hooks.resolve ? hooks.resolve(nodeId, key) : [nodeId, key]);
 
 export async function initEngine(audioCtx) {
     const url = typeof import.meta.resolve === 'function'
@@ -85,6 +95,8 @@ export function scheduleGraphSync() { graphDirty = true; scheduleFlush(); }
 
 /** A node's state key changed. Only settings the node's kernel uses are sent. */
 export function paramChanged(node, key, value) {
+    const targets = hooks.paramTargets?.(node, key, value);
+    if (targets) { if (targets === 'graph') scheduleGraphSync(); else if (targets.length) { paramQueue.push(...targets); scheduleFlush(); } return; }
     const k = KERNELS[kernelType(node)];
     if (!k) return;
     if ((node.type === 'send' || node.type === 'receive') && key === 'channel') { scheduleGraphSync(); return; }
@@ -96,6 +108,7 @@ export function paramChanged(node, key, value) {
 const normChannel = (c) => String(c ?? '').trim().toUpperCase();
 
 function buildGraph() {
+    if (hooks.graph) return { t: 'graph', ...hooks.graph() };
     const nodes = deps.nodes().filter((n) => !n._removed);
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const wires = [];
@@ -163,6 +176,10 @@ function vecIndex(nodeId, key, lay = latest?.layout || layout) { // index of a v
 /** Current value of a node output (by port key; a vector gives its first item), or undefined before the engine has reported. */
 export function getOutput(nodeId, key) {
     if (!latest) return undefined;
+    const r = resolveOut(nodeId, key);
+    return r ? rawOutput(r[0], r[1]) : undefined;
+}
+function rawOutput(nodeId, key) {
     const idx = outIndex(nodeId, key);
     if (idx < 0) return undefined;
     const vi = vecIndex(nodeId, key);
@@ -172,9 +189,12 @@ export function getOutput(nodeId, key) {
 /** Current items of a vector output (array), a 1-item array for a scalar output, or undefined. */
 export function getVector(nodeId, key) {
     if (!latest) return undefined;
+    const r = resolveOut(nodeId, key);
+    if (!r) return undefined;
+    [nodeId, key] = r;
     const vi = vecIndex(nodeId, key);
     if (vi >= 0) { const n = latest.vals[vi] | 0; return Array.from(latest.vals.subarray(vi + 1, vi + 1 + n)); }
-    const v = getOutput(nodeId, key);
+    const v = rawOutput(nodeId, key);
     return v === undefined ? undefined : [v];
 }
 
@@ -210,4 +230,6 @@ export function getInputValue(node, handle) {
 export function isInputWired(handle) { return deps.connections().some((c) => c.toHandle === handle.id); }
 
 /** Per-node report from the latest telemetry (scope, recorder overview, ...). */
-export function getReport(nodeId) { return latest?.reports?.[nodeId]; }
+export function getReport(nodeId) { return latest?.reports?.[engineId(nodeId)]; }
+/** The engine's id for a node on screen (inside a group being edited, ids carry the group path). */
+export function engineId(nodeId) { return hooks.reportId ? hooks.reportId(nodeId) : nodeId; }

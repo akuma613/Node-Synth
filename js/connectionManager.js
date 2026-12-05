@@ -103,6 +103,10 @@ export function finaliseConnection(targetElement) {
                 }
 
                 if (outputH_obj && inputH_obj) { // a node may feed itself: loops read the previous sample
+                    // A Group Input/Output's empty socket becomes a new group socket (js/groups.js).
+                    const swap = window.appModules?.groups?.interceptConnection?.(outputH_obj, inputH_obj);
+                    if (swap === false) return;
+                    if (swap) [outputH_obj, inputH_obj] = swap;
                     if (connections.find(c => c.fromHandle === outputH_obj.id && c.toHandle === inputH_obj.id)) {
                         return; // exactly this wire already exists: nothing to do
                     }

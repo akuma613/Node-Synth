@@ -39,6 +39,7 @@ export function defineNode(spec) {
         category: spec.category,
         dsp: spec.dsp,
         description: spec.description,
+        paramSpecs: params, // slider ranges, used when a group socket copies a parameter
         defaultState,
         handles: {
             inputs: [
@@ -176,7 +177,12 @@ export function makeCanvas(el, className, height) {
     const c = document.createElement('canvas');
     c.className = className;
     if (height) c.style.height = `${height}px`;
-    el.appendChild(c);
+    // The wrapper's inline-size containment keeps the canvas's pixel buffer out of the node's width calculation
+    // (otherwise HiDPI screens, Safari and Firefox let each redraw widen the node).
+    const wrap = document.createElement('div');
+    wrap.className = 'canvas-fill';
+    wrap.appendChild(c);
+    el.appendChild(wrap);
     return c;
 }
 

@@ -180,7 +180,7 @@ export const envelope = defineNode({
         drawEnvelope(node);
     },
     onTelemetry(node, tels) {
-        for (const t of tels) { const r = t.reports?.[node.id]; if (r) node.internalElements.stage = r.stage; }
+        for (const t of tels) { const r = t.reports?.[engine.engineId(node.id)]; if (r) node.internalElements.stage = r.stage; }
         drawEnvelope(node);
     },
     onTheme(node) { drawEnvelope(node); },
@@ -461,7 +461,7 @@ export const loop_recorder = defineNode({
         node.internalElements.info = makeReadout(el);
     },
     onTelemetry(node, tels) {
-        for (const t of tels) { const r = t.reports?.[node.id]; if (r) { node.internalElements.report = r; if (r.overview) node.internalElements.overview = r.overview; } }
+        for (const t of tels) { const r = t.reports?.[engine.engineId(node.id)]; if (r) { node.internalElements.report = r; if (r.overview) node.internalElements.overview = r.overview; } }
         drawLoop(node);
     },
     onState(node) { drawLoop(node); },

@@ -20,6 +20,7 @@ import * as theme from './theme.js';
 import * as zipTies from './zipTies.js';
 import * as alignment from './alignment.js';
 import * as projects from './projects.js';
+import * as groups from './groups.js';
 import { initProjectBar } from './projectBar.js';
 
 const { resetWorkspaceView, zoomAtPoint } = workspaceManager;
@@ -34,7 +35,7 @@ export let connectionsSvg;
 // and it's handy from the browser console. These are the same instances as the imports above.
 window.appModules = {
     audioManager, engineClient, nodeManager, connectionManager, workspaceManager, selectionManager,
-    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies, alignment, projects,
+    animationEngine, tooltipManager, uiBuilder, transport, transportBar, theme, zipTies, alignment, projects, groups,
     nodeDefinitions: nodeDefinitionsModule, nodeFactory, Node, config, utils,
 };
 
@@ -100,6 +101,8 @@ function populatePalette() {
        });
 
    }
+
+   groups.renderPaletteSection(palette); // the node groups in the library
 
    const zoomControlsDiv = document.createElement('div');
    zoomControlsDiv.className = 'zoom-controls';
@@ -203,6 +206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     transportBar.initTransportBar(workspaceContainer);
     animationEngine.startAnimationLoop();
+    groups.initGroups();
     await projects.init(); // remembered projects folder (+ reopen the last project if allowed)
     window.appModules.ready = true;
     console.log("Application initialized successfully.");

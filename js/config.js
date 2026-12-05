@@ -88,11 +88,12 @@ export const NODE_CATEGORIES = {
    EFFECT: 'Effects',
    MIX: 'Mix & Output',
    FLOW: 'Flow & Routing',
+   GROUP: 'Groups',
 };
 export const CATEGORY_ORDER = [NODE_CATEGORIES.SOURCE, NODE_CATEGORIES.CONTROL, NODE_CATEGORIES.MATH,
    NODE_CATEGORIES.EFFECT, NODE_CATEGORIES.MIX, NODE_CATEGORIES.FLOW];
 const CATEGORY_SLUGS = { Sources: 'source', 'Control & Time': 'control', 'Math & Logic': 'math',
-   Effects: 'effect', 'Mix & Output': 'mix', 'Flow & Routing': 'flow' };
+   Effects: 'effect', 'Mix & Output': 'mix', 'Flow & Routing': 'flow', Groups: 'group' };
 
 /** 'Effects' -> 'effect' etc., used as data-category for colour-coding in CSS. */
 export function categorySlug(category) { return CATEGORY_SLUGS[category] || 'math'; }

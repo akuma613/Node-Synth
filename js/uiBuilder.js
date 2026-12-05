@@ -175,6 +175,8 @@ export function createPillSlider(options) {
         }
     }
     valueDisplayElement.textContent = initialNumericValue.toFixed(precision);
+    // Reserve room for the widest value this pill can show, so dragging never changes the node's width.
+    valueDisplayElement.style.minWidth = `${valueReserveChars(options, initialNumericValue, precision)}ch`;
     pillElement.appendChild(valueDisplayElement);
     
     let currentValue = initialNumericValue; // Always store as number
@@ -349,6 +351,17 @@ export function createPillSlider(options) {
 }
 
 
+function valueReserveChars(options, initial, precision) {
+    const vals = [initial];
+    if (Number.isFinite(options.min)) vals.push(options.min);
+    if (Number.isFinite(options.max)) vals.push(options.max);
+    let n = 0;
+    for (const v of vals) n = Math.max(n, v.toFixed(precision).length, formatDriven(v, precision).length);
+    if (vals.some((v) => v < 1)) n = Math.max(n, formatDriven(vals.some((v) => v < 0) ? -0.123 : 0.123, precision).length);
+    if (!Number.isFinite(options.min) || !Number.isFinite(options.max)) n += 2; // unbounded: some headroom
+    return Math.min(11, Math.max(3, n));
+}
+
 function formatDriven(v, precision) {
     const a = Math.abs(v);
     if (a >= 10000) return v.toFixed(0);
@@ -384,6 +397,7 @@ export function createCurveEditor(options) {
     canvasContainer.style.width = width; canvasContainer.style.height = height;
     canvasContainer.style.marginTop = '8px'; canvasContainer.style.marginBottom = '5px';
     canvasContainer.style.position = 'relative';
+    canvasContainer.style.contain = 'inline-size'; // the canvas's pixel buffer must never widen the node
     canvasContainer.tabIndex = 0; canvasContainer.style.outline = 'none';
 
     const canvas = document.createElement('canvas');

@@ -140,6 +140,35 @@ Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https:
 | Perfect angles | **Q** snaps to the nearest 45° (Shift+Q: 15°); hold **Shift** while drawing a tie to snap it; the right-click menu has horizontal / vertical / diagonal buttons and an exact-degrees field. A selected tie shows its angle. Snapping never reverses the wire order. |
 | Name, colour | Right-click the strap |
 
+## Node groups (custom nodes, Blender-style)
+A group packs several nodes into one reusable custom node, like a function. Change what's inside a group and every
+group node that uses it changes.
+- **Ctrl+G** (Make Group) moves the selected nodes into a new group (named "NodeGroup", "NodeGroup.001", …) and puts
+  one group node in their place. Wires that crossed the selection become the group's sockets. An input socket copies
+  the slider it feeds: its name, range and current value.
+- **Tab** (or ⤵ on the group node, or double-click its title) opens the group for editing; Tab again goes back up,
+  and **Ctrl+Tab** always goes back. Breadcrumbs at the top left show where you are (Project › Group › …); click
+  one to jump up. While you're editing, the nodes inside show live values for the group node you opened.
+- Inside, **Group Input** and **Group Output** stand for the group node's inputs and outputs. Drag a wire to their
+  hollow socket to add a socket.
+- The **Group panel**, shown while editing, holds the group's name and description and its sockets. You can rename
+  a socket, change its type (float, signal, boolean, vector, generic), set default / min / max, reorder it (↑ ↓) or
+  remove it (×). A float input shows as a slider on the group node, and the slider's value is used whenever nothing
+  is wired to that input.
+- **Ctrl+Alt+G** (Ungroup) puts a group node's contents back in its place, keeping the wiring and its slider values.
+- The group node's **⋯** menu offers: rename, edit, ungroup, **make single-user copy** (a separate copy of the
+  group, so this node can change on its own), or switch to another group. Sockets are matched by name. A number on
+  the title shows how many group nodes share the group.
+- Groups can contain groups, but never themselves.
+- **Library:** every group is a file, `Groups/<name>.nsgroup` (JSON), in the projects folder, so all projects in
+  that folder share it. The palette's **Groups** section lists them: drag one onto the workspace, or × to delete an
+  unused one.
+- Each project file also embeds the groups it uses. A project copied to another folder, or opened without its
+  library, still works, and its groups are added to that folder's library.
+- Under the hood, the audio engine runs the project flattened. Each group node becomes its own copy of the group's
+  contents, with ids prefixed by the group node's id (`node-7/node-3`), and wires traced through the sockets. Node
+  ids are kept when you enter or leave a group, so running sounds, counters and recordings carry on uninterrupted.
+
 ## Saving projects (a folder on your computer)
 No cloud and no account. Like an Obsidian vault, you pick a folder once, and every project is a plain file in it.
 - **Choose projects folder** at the top of the palette. The site remembers the folder: only the browser's permission
@@ -158,9 +187,10 @@ No cloud and no account. Like an Obsidian vault, you pick a folder once, and eve
   file untouched.
 - Folder access needs a Chromium browser (Chrome, Edge, Opera, Arc, Brave). In Firefox and Safari the bar offers
   **Open file…** and **Download** instead.
-- File format v1: `{ format: 'node-synth', version: 1, savedAt, view, transport: { record }, nodes: [{ type, x, y,
+- File format v2: `{ format: 'node-synth', version: 2, savedAt, view, transport: { record }, nodes: [{ id, type, x, y,
   ...state }], connections: [{ from: [nodeIndex, portKey], to: [nodeIndex, portKey], route: [tieIndex…] }],
-  ties: [{ x, y, angle, home, spacing, name, color, wires: [connectionIndex…] }] }`. Unknown node types are skipped
+  ties: [{ x, y, angle, home, spacing, name, color, wires: [connectionIndex…] }], groups: [definitions] }` (v1 files,
+  without ids or groups, still open). Unknown node types are skipped
   on load, and the app says which ones.
 
 ## Selecting, moving, wiring
@@ -192,6 +222,7 @@ The palette footer shows the build id so you can confirm which version a browser
 - `js/Node.js`, `js/nodeManager.js`, `js/connectionManager.js`, `js/zipTies.js`: patch editing
 - `js/uiBuilder.js`: sliders, selects, curve editor
 - `js/projects.js`: project files, folder access, autosave; `js/projectBar.js`: the palette's project bar; `js/defaultProject.js`: the starter patch
+- `js/groups.js`: node groups: the library, make/ungroup/edit, sockets, flattening for the engine, Groups/ files
 
 ## Tests
 - `node tests/dsp/engine.test.mjs`: engine unit tests (aliasing, filter/EQ response vs analytic, feedback, envelope,
@@ -200,4 +231,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `groups_test` (make/edit/ungroup/nest, sockets, the Groups/ library), `width_test` (nodes keep their width as values change, 1x and 2x density), `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.

@@ -9,8 +9,10 @@ import { notifyUserEdit } from './editEvents.js';
 export let nodes = [];
 
 
-export function addNodeToWorkspace(type, x, y, sourceNodeData = null) {
-   const newNodeInstance = createNodeInstance(type, x, y, sourceNodeData);
+export function addNodeToWorkspace(type, x, y, sourceNodeData = null, forcedId = null) {
+   if (forcedId && nodes.some(n => n.id === forcedId)) forcedId = null; // ids are unique within the workspace
+   if (window.appModules?.groups?.blocksType?.(type)) return null;      // a group can't contain itself
+   const newNodeInstance = createNodeInstance(type, x, y, sourceNodeData, forcedId);
    if (newNodeInstance) {
        notifyUserEdit('add-node');
        nodes.push(newNodeInstance);

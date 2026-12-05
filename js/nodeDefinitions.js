@@ -66,4 +66,9 @@ export const nodeDefinitions = {
     router: flow.router,
 };
 
-export function getNodeDefinition(type) { return nodeDefinitions[type]; }
+// Definitions made at runtime (one per node group: the group node, its Group Input and Group Output). Kept out of
+// nodeDefinitions so the palette's fixed categories don't list them.
+const dynamicDefinitions = new Map();
+export function registerDynamicDefinition(type, def) { dynamicDefinitions.set(type, def); }
+export function unregisterDynamicDefinition(type) { dynamicDefinitions.delete(type); }
+export function getNodeDefinition(type) { return nodeDefinitions[type] || dynamicDefinitions.get(type); }
