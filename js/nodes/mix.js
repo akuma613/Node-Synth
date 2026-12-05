@@ -5,7 +5,7 @@ import { createButton, createPillSlider } from '../uiBuilder.js';
 import * as engine from '../engineClient.js';
 import { getSimTime, getLiveTime, isRecording } from '../transport.js';
 import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out } from './kit.js';
-import { renderSegments } from '../sevenSegment.js';
+import { renderSegments, segmentsWanted } from '../sevenSegment.js';
 
 const CAT = NODE_CATEGORIES.MIX;
 
@@ -145,8 +145,8 @@ export const output = defineNode({
     display(node) {
         const d = node.internalElements.value;
         if (!d) return;
-        // Studio: a seven-segment read-out (white on black); Classic: coloured mono text
-        const seg = document.documentElement.dataset.skin === 'studio';
+        // Studio: a seven-segment read-out (white on black) unless Numbers › Sans; Classic: coloured mono text
+        const seg = segmentsWanted();
         const show = (text, color, kind) => {
             d.dataset.kind = kind;
             d.classList.toggle('seg', seg && kind !== 'vector');

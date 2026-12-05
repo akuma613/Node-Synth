@@ -4,7 +4,7 @@
 //   Classic — the original look; its colour themes are sets of CSS custom properties in style.css under
 //             :root[data-theme="<id>"].
 //   Studio  — studio.css, active when <html data-skin="studio">: analogue-device shapes, a light or dark body,
-//             one bold accent colour and a choice of dot-matrix or light sans numerals.
+//             one bold accent colour and a choice of seven-segment or light sans numerals.
 // Everything is attributes on <html> (data-skin, data-theme, data-accent, data-numerals), saved in localStorage
 // and applied by index.html before the first paint. Canvas drawing reads the same tokens through the MONOKAI
 // object in config.js, refreshed here on every change.
@@ -28,13 +28,16 @@ export const ACCENTS = [
     { id: 'green', label: 'Green', color: '#1fd17a' },
     { id: 'blue', label: 'Blue', color: '#2f7bff' },
 ];
-export const NUMERALS = [{ id: 'dots', label: 'Dots' }, { id: 'sans', label: 'Sans' }];
+export const NUMERALS = [{ id: 'segments', label: '7-seg' }, { id: 'sans', label: 'Sans' }];
 
 const KEYS = { skin: 'node-synth-skin', theme: 'node-synth-theme', variant: 'node-synth-studio', accent: 'node-synth-accent', numerals: 'node-synth-numerals' };
-const DEFAULTS = { skin: 'studio', theme: THEMES[0].id, variant: 'studio-light', accent: 'orange', numerals: 'dots' };
+const DEFAULTS = { skin: 'studio', theme: THEMES[0].id, variant: 'studio-light', accent: 'orange', numerals: 'segments' };
 const root = document.documentElement;
 const listeners = new Set();
-const load = (k) => { try { return localStorage.getItem(KEYS[k]) || DEFAULTS[k]; } catch (_) { return DEFAULTS[k]; } };
+const load = (k) => {
+    let v; try { v = localStorage.getItem(KEYS[k]) || DEFAULTS[k]; } catch (_) { v = DEFAULTS[k]; }
+    return k === 'numerals' && v === 'dots' ? 'segments' : v; // the old dot-matrix choice became seven-segment
+};
 const save = (k, v) => { try { localStorage.setItem(KEYS[k], v); } catch (_) { /* storage unavailable: still applies */ } };
 
 export function getSkin() { return root.dataset.skin === 'studio' ? 'studio' : 'classic'; }

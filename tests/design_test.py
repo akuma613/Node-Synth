@@ -20,7 +20,7 @@ PROBE = """() => { const n = document.querySelector('.node'), cs = getComputedSt
 with open_app(repo, viewport=(1400, 900)) as (pg, logs):
     pg.evaluate("T.add('oscillator', 200, 100); T.add('output', 520, 100)")
     d = pg.evaluate(PROBE)
-    check('Studio is the default design (light body, orange, dot numerals)', d['skin'] == 'studio' and d['theme'] == 'studio-light' and d['accent'] == 'orange' and d['numerals'] == 'dots', json.dumps(d))
+    check('Studio is the default design (light body, orange, seven-segment numerals)', d['skin'] == 'studio' and d['theme'] == 'studio-light' and d['accent'] == 'orange' and d['numerals'] == 'segments', json.dumps(d))
     check('Studio shapes: 16px bodies, no outline, left-aligned label', d['radius'] == '16px' and d['border'] == '0px' and d['title'] == 'left', json.dumps(d))
     check('the footer offers Design, Body, Accent, Numbers', d['footer'] == ['Design', 'Body', 'Accent', 'Numbers'], json.dumps(d['footer']))
     scr = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--screen-bg').trim()")
@@ -41,6 +41,10 @@ with open_app(repo, viewport=(1400, 900)) as (pg, logs):
         const on = d.querySelector('.seg-on'), off = d.querySelector('.seg-off');
         return { label: d.getAttribute('aria-label'), svg: !!svg, h: svg?.getBoundingClientRect().height, on: on && getComputedStyle(on).fill, off: off && getComputedStyle(off).fill, bg: getComputedStyle(d).backgroundColor, digits: d.querySelectorAll('polygon').length / 7 }; }""")
     check('Value Display: a seven-segment read-out, white on black', r['svg'] and r['label'] == '-3.75' and r['on'] == 'rgb(255, 255, 255)' and r['bg'] == 'rgb(11, 11, 11)' and r['digits'] == 4 and r['h'] >= 36, json.dumps(r))
+    r = pg.evaluate("""async () => { const l = T.add('lfo', 600, 520); l.updateState({ wave: 'SQUARE', freq: 8 }); const c = T.add('counter', 860, 480); T.link(l, 'out', c, 'gate');
+        window.appModules.transport.togglePlay(); await T.settle(700); window.appModules.transport.togglePlay(); await T.settle(100);
+        const r = c.internalElements.readout; return { svg: !!r.querySelector('svg.seg-display'), label: r.getAttribute('aria-label'), n: String(Math.round(T.out(c, 'out'))) }; }""")
+    check('Counter: the same seven-segment read-out', r['svg'] and r['label'] == r['n'] and r['n'] != '0', json.dumps(r))
     t = pg.evaluate("getComputedStyle(document.querySelector('#transport-bar .tb-time')).webkitTextFillColor")
     check('the transport timer is plain sans (never dots)', t != 'rgba(0, 0, 0, 0)', t)
     sw = pg.evaluate("""async () => { const W = window.appModules.workspaceManager, c = window.appModules.connectionManager.connections[0] || (T.link(...(() => { const a = T.add('lfo', 100, 600), b = T.add('output', 400, 600); return [a, 'out', b, 'in']; })()), window.appModules.connectionManager.connections[0]);
@@ -51,6 +55,8 @@ with open_app(repo, viewport=(1400, 900)) as (pg, logs):
     pg.click('.design-picker button[data-value="sans"]')
     d = pg.evaluate(PROBE)
     acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+    r = pg.evaluate("(() => ({ v: [...document.querySelectorAll('.node-value')].some(x => x.querySelector('svg')), c: !!document.querySelector('.counter-readout svg'), ctext: document.querySelector('.counter-readout').textContent }))()")
+    check('Numbers › Sans swaps the segments for text (Value and Counter)', not r['v'] and not r['c'] and r['ctext'].isdigit(), json.dumps(r))
     check('footer: dark body, blue accent, sans numerals apply', d['theme'] == 'studio-dark' and acc == '#2f7bff' and d['numerals'] == 'sans', f"{d['theme']} {acc} {d['numerals']}")
     if shots: pg.screenshot(path=f'{shots}/design_dark.png')
     pg.click('.design-picker button[data-value="classic"]')

@@ -4,6 +4,7 @@ import { NODE_CATEGORIES, MONOKAI, DATA_TYPE_FLOAT, DATA_TYPE_BOOLEAN } from '..
 import { createButton, createParamHandle, createPillSlider, createParamPillRow } from '../uiBuilder.js';
 import { notifyUserEdit } from '../editEvents.js';
 import * as engine from '../engineClient.js';
+import { renderSegments, segmentsWanted } from '../sevenSegment.js';
 import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out, eff } from './kit.js';
 
 const CAT = NODE_CATEGORIES.CONTROL;
@@ -499,7 +500,15 @@ export const counter = defineNode({
     params: [{ key: 'wrap', label: 'Wrap', min: 0, max: 1024, default: 0, precision: 0, step: 1 }],
     inputs: [{ key: 'gate', name: 'Gate', type: 'boolean' }, { key: 'reset', name: 'Reset', type: 'boolean' }],
     build(node, el) { node.internalElements.readout = makeReadout(el); node.internalElements.readout.classList.add('counter-readout'); },
-    display(node) { const r = node.internalElements.readout; if (r) r.textContent = String(Math.round(out(node, 'out') || 0)); },
+    display(node) {
+        const r = node.internalElements.readout;
+        if (!r) return;
+        const text = String(Math.round(out(node, 'out') || 0));
+        const seg = segmentsWanted(); // Studio: seven-segment read-out; otherwise plain text
+        r.classList.toggle('seg', seg);
+        if (seg) renderSegments(r, text); else if (r.textContent !== text || r.firstElementChild) { r._segText = null; r.textContent = text; }
+    },
+    onTheme(node) { const r = node.internalElements.readout; if (r) r._segText = null; node.updateDisplay?.(); },
 });
 
 export const slew = defineNode({

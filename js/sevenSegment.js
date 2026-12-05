@@ -48,6 +48,12 @@ export function sevenSegmentSVG(text) {
         + `<g transform="translate(${(H * SKEW).toFixed(2)} 0) skewX(${-Math.atan(SKEW) * 180 / Math.PI})">${body}</g></svg>`;
 }
 
+/** Studio design with the seven-segment numerals option (the default). */
+export function segmentsWanted() {
+    const r = document.documentElement;
+    return r.dataset.skin === 'studio' && r.dataset.numerals !== 'sans';
+}
+
 /** Show `text` in `el` as segments (re-renders only when the text changes). */
 export function renderSegments(el, text) {
     if (el._segText === text && el.querySelector('svg.seg-display')) return;

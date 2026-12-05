@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-build="8b9979fa">
+<html lang="en" data-build="07a5cf15">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,12 +13,12 @@
             r.dataset.skin = skin === 'classic' ? 'classic' : 'studio';
             r.dataset.theme = skin === 'classic' ? g('node-synth-theme', 'monokai') : g('node-synth-studio', 'studio-light');
             r.dataset.accent = g('node-synth-accent', 'orange');
-            r.dataset.numerals = g('node-synth-numerals', 'dots');
+            var nu = g('node-synth-numerals', 'segments'); r.dataset.numerals = nu === 'dots' ? 'segments' : nu;
         })();
     </script>
     <link rel="stylesheet" href="style.css?v=8ecaae0a37">
     <!-- The Studio design: only applies when <html data-skin="studio">. Classic = style.css alone. -->
-    <link rel="stylesheet" href="studio.css?v=37e9515089">
+    <link rel="stylesheet" href="studio.css?v=3f09f8090a">
 </head>
 <body>
     <!-- Palette contents (node list, zoom + clear buttons) are built by js/main.js from nodeDefinitions.js -->
@@ -50,20 +50,20 @@
             "./js/nodeDefinitions.js": "./js/nodeDefinitions.js?v=4425657fb4",
             "./js/nodeFactory.js": "./js/nodeFactory.js?v=a2756c1f6f",
             "./js/nodeManager.js": "./js/nodeManager.js?v=06f763db77",
-            "./js/nodes/control.js": "./js/nodes/control.js?v=b2d63b97fb",
+            "./js/nodes/control.js": "./js/nodes/control.js?v=42917ba1a8",
             "./js/nodes/controls.js": "./js/nodes/controls.js?v=a366032ae4",
             "./js/nodes/effects.js": "./js/nodes/effects.js?v=b78f4ddb52",
             "./js/nodes/flow.js": "./js/nodes/flow.js?v=6c1f9a09cc",
             "./js/nodes/kit.js": "./js/nodes/kit.js?v=05b803ee40",
             "./js/nodes/math.js": "./js/nodes/math.js?v=cdd80664dc",
-            "./js/nodes/mix.js": "./js/nodes/mix.js?v=0594651bc0",
+            "./js/nodes/mix.js": "./js/nodes/mix.js?v=9dc2a22597",
             "./js/nodes/sources.js": "./js/nodes/sources.js?v=50b1ec1074",
             "./js/nodes/vectors.js": "./js/nodes/vectors.js?v=8910f94e7b",
             "./js/projectBar.js": "./js/projectBar.js?v=06040b7054",
             "./js/projects.js": "./js/projects.js?v=6bb46a3453",
             "./js/selectionManager.js": "./js/selectionManager.js?v=ac26156bba",
-            "./js/sevenSegment.js": "./js/sevenSegment.js?v=a3c5290de6",
-            "./js/theme.js": "./js/theme.js?v=ccf4623087",
+            "./js/sevenSegment.js": "./js/sevenSegment.js?v=88a858406b",
+            "./js/theme.js": "./js/theme.js?v=96033adb3b",
             "./js/tooltipManager.js": "./js/tooltipManager.js?v=e4f771a69e",
             "./js/transport.js": "./js/transport.js?v=b46e158d8d",
             "./js/transportBar.js": "./js/transportBar.js?v=9d46aa8aba",
