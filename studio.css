@@ -261,22 +261,29 @@ html[data-skin="studio"] .node .counter-readout {
     font: 300 38px/1 var(--font-display); letter-spacing: -0.02em; text-align: left;
 }
 /* dot-matrix numerals: the glyphs are filled with a grid of dots (colour = the text colour) */
-html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]),
+html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]):not(.seg),
 html[data-skin="studio"][data-numerals="dots"] .node .counter-readout {
     font-family: var(--font-mono); font-weight: 800; letter-spacing: 0.04em;
     background-image: radial-gradient(circle at center, currentColor 0 1.05px, transparent 1.35px);
     background-size: 3.2px 3.2px; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
-html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]),
+html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]):not(.seg),
 html[data-skin="studio"][data-numerals="dots"] .node .counter-readout { background-color: transparent; }
 /* the screen colour has to sit on a wrapper when the text itself is clipped to dots */
-html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]),
+html[data-skin="studio"][data-numerals="dots"] .node-value:not(.vector):not([data-kind="vector"]):not(.seg),
 html[data-skin="studio"][data-numerals="dots"] .node .counter-readout {
     background-image: radial-gradient(circle at center, currentColor 0 1.05px, transparent 1.35px), linear-gradient(var(--screen-bg), var(--screen-bg));
     background-size: 3.2px 3.2px, 100% 100%;
     -webkit-background-clip: text, padding-box; background-clip: text, padding-box;
 }
 html[data-skin="studio"] .node-readout { font: 500 10.5px var(--font-mono); letter-spacing: 0.04em; color: var(--text-dim); }
+
+/* Value Display: a classic seven-segment read-out, white on black (unlit segments faintly visible) */
+html[data-skin="studio"] .node-value.seg { padding: 12px 14px; }
+html[data-skin="studio"] .node-value.seg .seg-display { display: block; height: 40px; width: auto; max-width: 100%; }
+html[data-skin="studio"] .node-value.seg .seg-on { fill: #ffffff; }
+html[data-skin="studio"] .node-value.seg .seg-off { fill: rgba(255, 255, 255, 0.07); }
+html[data-skin="studio"] .node-value.seg[data-kind="none"] .seg-on { fill: rgba(255, 255, 255, 0.28); }
 
 /* Number / Note: the number is the display */
 html[data-skin="studio"] .node-specific-content input.number-input {

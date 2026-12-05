@@ -36,6 +36,11 @@ with open_app(repo, viewport=(1400, 900)) as (pg, logs):
     check('Studio button: Slider-style body with the label on top, a key whose dot is red off / green on and sits in when on',
           r['labelAbove'] and r['radius'] == '16px' and r['padding'] == '12px' and r['out'][0]['dot'] == 'rgb(255, 59, 48)'
           and r['out'][1]['dot'] == 'rgb(31, 209, 122)' and r['out'][1]['on'] == 1 and r['out'][1]['y'] - r['out'][0]['y'] == 1, json.dumps(r))
+    r = pg.evaluate("""async () => { const n = T.add('float_input', 600, 300); n.updateState({ value: -3.75, text: '-3.75' }); const v = T.add('output', 860, 300); T.link(n, 'out', v, 'in'); await T.settle(150);
+        const d = v.internalElements.value, svg = d.querySelector('svg.seg-display');
+        const on = d.querySelector('.seg-on'), off = d.querySelector('.seg-off');
+        return { label: d.getAttribute('aria-label'), svg: !!svg, h: svg?.getBoundingClientRect().height, on: on && getComputedStyle(on).fill, off: off && getComputedStyle(off).fill, bg: getComputedStyle(d).backgroundColor, digits: d.querySelectorAll('polygon').length / 7 }; }""")
+    check('Value Display: a seven-segment read-out, white on black', r['svg'] and r['label'] == '-3.75' and r['on'] == 'rgb(255, 255, 255)' and r['bg'] == 'rgb(11, 11, 11)' and r['digits'] == 4 and r['h'] >= 36, json.dumps(r))
     t = pg.evaluate("getComputedStyle(document.querySelector('#transport-bar .tb-time')).webkitTextFillColor")
     check('the transport timer is plain sans (never dots)', t != 'rgba(0, 0, 0, 0)', t)
     sw = pg.evaluate("""async () => { const W = window.appModules.workspaceManager, c = window.appModules.connectionManager.connections[0] || (T.link(...(() => { const a = T.add('lfo', 100, 600), b = T.add('output', 400, 600); return [a, 'out', b, 'in']; })()), window.appModules.connectionManager.connections[0]);
@@ -52,6 +57,8 @@ with open_app(repo, viewport=(1400, 900)) as (pg, logs):
     d = pg.evaluate(PROBE)
     check('Classic: back to the original look (10px radius, outline, centred title, the theme menu)',
           d['skin'] == 'classic' and d['theme'] == 'monokai' and d['radius'] == '10px' and d['border'] == '1px' and d['title'] == 'center' and d['footer'] == ['Design', 'Theme'], json.dumps(d))
+    r = pg.evaluate("(() => { const d = [...document.querySelectorAll('.node-value')].find(x => x.dataset.kind === 'number'); return { svg: !!d?.querySelector('svg'), text: d?.textContent }; })()")
+    check('Classic keeps the text read-out', not r['svg'] and r['text'] == '-3.75', json.dumps(r))
     pg.reload(); pg.wait_for_function("window.appModules && window.appModules.ready", timeout=20000)
     check('the choice survives a reload', pg.evaluate("document.documentElement.dataset.skin") == 'classic')
     pg.click('.design-picker button[data-value="studio"]')

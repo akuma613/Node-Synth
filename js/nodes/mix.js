@@ -5,6 +5,7 @@ import { createButton, createPillSlider } from '../uiBuilder.js';
 import * as engine from '../engineClient.js';
 import { getSimTime, getLiveTime, isRecording } from '../transport.js';
 import { defineNode, fitCanvas, makeCanvas, makeReadout, fmt, out } from './kit.js';
+import { renderSegments } from '../sevenSegment.js';
 
 const CAT = NODE_CATEGORIES.MIX;
 
@@ -144,20 +145,30 @@ export const output = defineNode({
     display(node) {
         const d = node.internalElements.value;
         if (!d) return;
+        // Studio: a seven-segment read-out (white on black); Classic: coloured mono text
+        const seg = document.documentElement.dataset.skin === 'studio';
+        const show = (text, color, kind) => {
+            d.dataset.kind = kind;
+            d.classList.toggle('seg', seg && kind !== 'vector');
+            if (seg && kind !== 'vector') { d.style.color = ''; renderSegments(d, kind === 'none' ? '----' : text); }
+            else { d._segText = null; d.textContent = text; d.style.color = color; }
+        };
         const h = node.inputs[0];
-        if (!h || !engine.isInputWired(h)) { d.textContent = '—'; d.style.color = MONOKAI.TEXT_DIM; d.dataset.kind = 'none'; return; }
+        if (!h || !engine.isInputWired(h)) { show('—', MONOKAI.TEXT_DIM, 'none'); return; }
         const vec = engine.getVector(node.id, 'vv');
         if (vec && vec.length > 1) { // a vector: show its items
-            d.textContent = `[${vec.slice(0, 8).map((x) => fmt(x, 3)).join(', ')}${vec.length > 8 ? ', …' : ''}]`;
-            d.style.color = MONOKAI.VECTOR; d.classList.add('vector'); d.dataset.kind = 'vector'; return;
+            d.classList.add('vector');
+            show(`[${vec.slice(0, 8).map((x) => fmt(x, 3)).join(', ')}${vec.length > 8 ? ', …' : ''}]`, MONOKAI.VECTOR, 'vector');
+            return;
         }
         d.classList.remove('vector');
         const v = out(node, 'v');
         const conn = window.appModules?.connectionManager?.connections.find((c) => c.toHandle === h.id);
         const src = conn && window.appModules?.nodeManager?.getNodeById(conn.fromNode)?.outputs.find((x) => x.id === conn.fromHandle);
-        if (src?.dataType === DATA_TYPE_BOOLEAN) { d.textContent = v >= 0.5 ? '1' : '0'; d.style.color = v >= 0.5 ? MONOKAI.GREEN : MONOKAI.PINK; d.dataset.kind = v >= 0.5 ? 'on' : 'off'; }
-        else { d.textContent = fmt(v, 4); d.style.color = MONOKAI.PURPLE; d.dataset.kind = 'number'; }
+        if (src?.dataType === DATA_TYPE_BOOLEAN) show(v >= 0.5 ? '1' : '0', v >= 0.5 ? MONOKAI.GREEN : MONOKAI.PINK, v >= 0.5 ? 'on' : 'off');
+        else show(fmt(v, 4), MONOKAI.PURPLE, 'number');
     },
+    onTheme(node) { const d = node.internalElements.value; if (d) d._segText = null; node.updateDisplay?.(); },
 });
 
 // ---------------------------------------------------------------------------------------------------

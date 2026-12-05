@@ -137,7 +137,9 @@ remembered.
     and the timeline as a screen strip.
   - The Loop Recorder is a cassette whose reels turn while it rolls.
   Options: **Body** (Light, an aluminium device with black screens; or Dark), **Accent** (orange, red, yellow, green,
-  blue) and **Numbers** (dot-matrix or light sans for the Value and Counter; the transport timer is always sans). Everything follows
+  blue) and **Numbers** (dot-matrix or light sans for the Counter; the transport timer is always sans). The Value
+  Display is a classic seven-segment read-out, white on black with faintly lit unused segments, drawn as SVG by
+  `js/sevenSegment.js`. Everything follows
   one grid: a 4 px unit, 8/12/16 spacing, 28 px controls, 10 px screen corners and 16 px body corners.
 - **Classic**: the original look, with its themes (Monokai, Midnight, Daylight, Dracula, Nord, Solarized Dark,
   Synthwave, Paper).
