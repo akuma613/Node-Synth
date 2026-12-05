@@ -205,7 +205,12 @@
     --handle-label-spacing: 8px;
     --node-padding-horizontal: 10px; /* handles sit on the node edge, half outside */
     --filter-graph-height: 60px;
+    /* Canvases ("screens") draw with these; in the Classic design they are the theme's own colours. */
+    --screen-bg: var(--bg-deep); --screen-fg: var(--text); --screen-dim: var(--text-dim);
+    --screen-line: var(--border); --screen-raise: var(--surface);
 }
+/* Decorations used only by the Studio design (studio.css) */
+.tb-reels, .tb-grille, .tape-reels { display: none; }
 
 /* ---------- 3. Base / layout --------------------------------------------- */
 body {
@@ -438,6 +443,18 @@ body.no-select, body.no-select * { user-select: none !important; }
     padding: 0 4px;
     cursor: pointer;
 }
+/* Design picker (palette footer): Design Studio/Classic and its options */
+.design-picker { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 10px; }
+.dp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-label { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.dp-seg { display: flex; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden; }
+.dp-seg button { height: 22px; padding: 0 9px; border: none; background: var(--control); color: var(--text-dim); font: 600 11px var(--font-ui); cursor: pointer; }
+.dp-seg button + button { border-left: 1px solid var(--border); }
+.dp-seg button.on { background: var(--accent); color: var(--on-accent); }
+.dp-row select { flex: 1; min-width: 0; height: 24px; background: var(--control); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); font: 12px var(--font-ui); padding: 0 4px; cursor: pointer; }
+.dp-swatches { display: flex; gap: 6px; }
+.dp-swatch { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: none; background: var(--sw); cursor: pointer; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px transparent; }
+.dp-swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text); }
 .build-tag { font-size: 10px; color: var(--text-dim); text-align: center; margin-top: 6px; font-family: var(--font-mono); opacity: 0.7; }
 
 /* ---------- 5. Node cards ------------------------------------------------ */

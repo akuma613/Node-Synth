@@ -120,11 +120,32 @@ The engine owns simulation time; `js/transport.js` mirrors it and `js/transportB
   Settings are kept.
 - **Offsets** (LFO phase, Random Walk start, Sequencer start step) set where a node starts at t = 0.
 
-## Themes
-Pick a theme at the bottom of the palette (Monokai, Midnight, Daylight, Dracula, Nord, Solarized Dark,
-Synthwave, Paper); the choice is remembered. Colours are
-CSS custom properties per theme at the top of `style.css`; canvas code reads them through `MONOKAI` in
-`js/config.js` (refreshed on every switch).
+## Designs and themes
+The bottom of the palette has a **Design** switch with two looks. Your choice and each design's options are
+remembered.
+- **Studio** (default, `studio.css`): every node is a small device, inspired by analogue gear, tape, Teenage
+  Engineering and Apple. Bodies are softly rounded with no outline. Labels are quiet, uppercase and mono, with a
+  category "LED". Anything a node can show (graphs, scopes, values, the sequencer pads) sits on a black **screen**.
+  Audio wires and ports are ink. Control values are blue, vectors yellow, and gates turn green while high. One bold
+  **accent** marks what's live: the playhead, the firing step, a held key, the selection.
+  - Ports are patch-bay jacks.
+  - The Slider is a tape-machine fader with a tick ruler.
+  - The Keyboard has Teenage-Engineering-style keys.
+  - The transport is a recorder: chunky keys, tape reels that turn while it plays, a big timer, a speaker grille,
+    and the timeline as a screen strip.
+  - The Loop Recorder is a cassette whose reels turn while it rolls.
+  Options: **Body** (Light, an aluminium device with black screens; or Dark), **Accent** (orange, red, yellow, green,
+  blue) and **Numbers** (dot-matrix or light sans for the Value, Counter and transport timer). Everything follows
+  one grid: a 4 px unit, 8/12/16 spacing, 28 px controls, 10 px screen corners and 16 px body corners.
+- **Classic**: the original look, with its themes (Monokai, Midnight, Daylight, Dracula, Nord, Solarized Dark,
+  Synthwave, Paper).
+
+How it works: the design is a set of attributes on `<html>`: `data-skin` (studio | classic), `data-theme`,
+`data-accent` and `data-numerals`. They're applied before the first paint and switched by `js/theme.js`. Classic
+is `style.css` alone. Every Studio rule lives in `studio.css`, scoped to `html[data-skin="studio"]`, so removing
+that one `<link>` from `index.html` removes Studio entirely. Colours are CSS custom properties. Canvas code reads
+them through `MONOKAI` in `js/config.js` (refreshed on every switch) and draws with the `--screen-*` tokens, which
+equal the theme's own colours in Classic.
 
 ## Zip ties (tidying large networks)
 Bundle wires into movable straps, inspired by [Node Zip Ties for Blender](https://github.com/danielmoreink/Zip-ties-for-Blender):
@@ -222,6 +243,7 @@ The palette footer shows the build id so you can confirm which version a browser
 - `js/Node.js`, `js/nodeManager.js`, `js/connectionManager.js`, `js/zipTies.js`: patch editing
 - `js/uiBuilder.js`: sliders, selects, curve editor
 - `js/projects.js`: project files, folder access, autosave; `js/projectBar.js`: the palette's project bar; `js/defaultProject.js`: the starter patch
+- `studio.css`: the Studio design (only applies with `<html data-skin="studio">`)
 - `js/groups.js`: node groups: the library, make/ungroup/edit, sockets, flattening for the engine, Groups/ files
 
 ## Tests
@@ -231,4 +253,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `groups_test` (make/edit/ungroup/nest, sockets, the Groups/ library), `width_test` (nodes keep their width as values change, 1x and 2x density), `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `groups_test` (make/edit/ungroup/nest, sockets, the Groups/ library), `width_test` (nodes keep their width as values change, 1x and 2x density), `design_test` (Studio/Classic switch and options), `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.

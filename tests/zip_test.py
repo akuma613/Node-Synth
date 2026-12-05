@@ -12,6 +12,7 @@ def check(name, ok, detail=''):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     pg = b.new_page(viewport={'width': 1500, 'height': 900})
+    pg.add_init_script("localStorage.setItem('node-synth-skin', 'classic')")  # coordinates below assume the Classic design's node sizes
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
     pg.goto(f'http://127.0.0.1:{port}/index.html?blank'); pg.wait_for_function('window.appModules && window.appModules.ready')
     pg.evaluate("""() => { const M = window.appModules; const t = document.getElementById('workspace').style.transform.match(/translate\\(([-\\d.]+)px, ([-\\d.]+)px\\)/);

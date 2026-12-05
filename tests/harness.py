@@ -38,7 +38,7 @@ window.T = {
 """
 
 @contextlib.contextmanager
-def open_app(repo, viewport=(1600, 1000), headless=True, dpr=1):
+def open_app(repo, viewport=(1600, 1000), headless=True, dpr=1, skin=None):
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
     handler = functools.partial(Quiet, directory=repo)
@@ -51,6 +51,7 @@ def open_app(repo, viewport=(1600, 1000), headless=True, dpr=1):
             b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=headless,
                                   args=['--autoplay-policy=no-user-gesture-required', '--no-sandbox'])
             page = b.new_page(viewport={'width': viewport[0], 'height': viewport[1]}, device_scale_factor=dpr)
+            if skin: page.add_init_script(f"localStorage.setItem('node-synth-skin', '{skin}')")  # 'studio' | 'classic'
             page.on('console', lambda m: logs.append((m.type, m.text)) if m.type in ('error', 'warning') else None)
             page.on('pageerror', lambda e: logs.append(('pageerror', str(e))))
             page.goto(f'http://127.0.0.1:{srv.server_address[1]}/index.html?blank')

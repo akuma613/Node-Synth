@@ -451,6 +451,8 @@ export const loop_recorder = defineNode({
     state: { rec: 0, play: 0 },
     header(node, el) {
         node.internalElements.canvas = makeCanvas(el, 'loop-canvas', 56);
+        const reels = document.createElement('div'); reels.className = 'tape-reels'; reels.innerHTML = '<i></i><i></i>'; // Studio: a cassette
+        node.internalElements.canvas.parentElement.appendChild(reels);
         const row = document.createElement('div'); row.className = 'inline-controls loop-buttons';
         node.internalElements.recBtn = createButton('● Rec', () => node.updateState({ rec: node.state.rec ? 0 : 1 }));
         node.internalElements.playBtn = createButton('▶ Play', () => node.updateState({ play: node.state.play ? 0 : 1 }));
@@ -469,6 +471,8 @@ export const loop_recorder = defineNode({
         const ie = node.internalElements, r = ie.report || {};
         ie.recBtn?.classList.toggle('rec-active', !!r.rec || !!node.state.rec);
         ie.playBtn?.classList.toggle('active-toggle', !!r.play || !!node.state.play);
+        node.element.classList.toggle('tape-rolling', !!(r.rec || r.play || node.state.rec || node.state.play));
+        node.element.classList.toggle('tape-recording', !!(r.rec || node.state.rec));
         if (ie.info) ie.info.textContent = r.len ? `${r.len.toFixed(2)} s take${r.rec ? ' · REC' : r.play ? ' · playing' : ''}` : (r.rec ? 'REC' : 'empty');
     },
     onTheme(node) { drawLoop(node); },

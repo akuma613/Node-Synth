@@ -97,8 +97,10 @@ export function initTransportBar(container) {
             <button id="transport-record" data-act="record" class="tb-rec" title="Record (R key): on = Play advances the timeline and caches it for scrubbing; off = Play runs the patch live without moving the timeline or caching">&#9679; Rec</button>
             <span class="tb-sep"></span>
             <button id="transport-fit" data-act="fit" class="tb-fit" title="Fit the whole timeline (or double-click the timeline)">&#8596; Fit</button>
+            <span class="tb-reels" aria-hidden="true"><i></i><i></i></span>
             <span class="tb-status">STOPPED</span>
             <span class="tb-time">00:00.00</span>
+            <span class="tb-grille" aria-hidden="true"></span>
             <span class="tb-info"></span>
         </div>
         <canvas class="tb-timeline" title="Pinch / wheel: zoom · Drag: pan · Click: jump · Drag ruler or playhead: scrub · Double-click: fit"></canvas>`;
@@ -273,6 +275,7 @@ function render() {
     const playing = info.mode === transport.MODE_PLAYING;
     els.play.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
     els.play.classList.toggle('playing', playing);
+    document.body.classList.toggle('transport-playing', playing); // Studio: tape reels turn while playing
     els.fit.classList.toggle('active', !!view);
     els.rec.classList.toggle('active', !!info.record);
     els.rec.setAttribute('aria-pressed', info.record ? 'true' : 'false');

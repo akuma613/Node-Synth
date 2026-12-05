@@ -1,10 +1,13 @@
-// js/theme.js — colour themes.
+// js/theme.js — designs and colour themes.
 //
-// Each theme is a set of CSS custom properties defined in style.css under
-// :root[data-theme="<id>"]. Everything in the UI uses those role-based tokens
-// (--bg, --surface, --control, --text, --accent, --type-float, ...). Canvas drawing reads the
-// same tokens through the MONOKAI object in config.js, refreshed here on every switch.
-// index.html applies the saved theme before the page renders, so there is no flash.
+// Two designs ("skins"), chosen in the palette footer:
+//   Classic — the original look; its colour themes are sets of CSS custom properties in style.css under
+//             :root[data-theme="<id>"].
+//   Studio  — studio.css, active when <html data-skin="studio">: analogue-device shapes, a light or dark body,
+//             one bold accent colour and a choice of dot-matrix or light sans numerals.
+// Everything is attributes on <html> (data-skin, data-theme, data-accent, data-numerals), saved in localStorage
+// and applied by index.html before the first paint. Canvas drawing reads the same tokens through the MONOKAI
+// object in config.js, refreshed here on every change.
 import { refreshThemeColors } from './config.js';
 
 export const THEMES = [
@@ -17,20 +20,56 @@ export const THEMES = [
     { id: 'synthwave', label: 'Synthwave' },
     { id: 'paper', label: 'Paper' },
 ];
-const STORAGE_KEY = 'node-synth-theme';
+export const STUDIO_VARIANTS = [{ id: 'studio-light', label: 'Light' }, { id: 'studio-dark', label: 'Dark' }];
+export const ACCENTS = [
+    { id: 'orange', label: 'Orange', color: '#ff5b1f' },
+    { id: 'red', label: 'Red', color: '#ff2d2d' },
+    { id: 'yellow', label: 'Yellow', color: '#ffc21a' },
+    { id: 'green', label: 'Green', color: '#1fd17a' },
+    { id: 'blue', label: 'Blue', color: '#2f7bff' },
+];
+export const NUMERALS = [{ id: 'dots', label: 'Dots' }, { id: 'sans', label: 'Sans' }];
+
+const KEYS = { skin: 'node-synth-skin', theme: 'node-synth-theme', variant: 'node-synth-studio', accent: 'node-synth-accent', numerals: 'node-synth-numerals' };
+const DEFAULTS = { skin: 'studio', theme: THEMES[0].id, variant: 'studio-light', accent: 'orange', numerals: 'dots' };
+const root = document.documentElement;
 const listeners = new Set();
+const load = (k) => { try { return localStorage.getItem(KEYS[k]) || DEFAULTS[k]; } catch (_) { return DEFAULTS[k]; } };
+const save = (k, v) => { try { localStorage.setItem(KEYS[k], v); } catch (_) { /* storage unavailable: still applies */ } };
 
-export function getTheme() {
-    return document.documentElement.dataset.theme || THEMES[0].id;
-}
+export function getSkin() { return root.dataset.skin === 'studio' ? 'studio' : 'classic'; }
+export function getTheme() { return root.dataset.theme || THEMES[0].id; }
+export function getClassicTheme() { const t = load('theme'); return THEMES.some((x) => x.id === t) ? t : THEMES[0].id; }
+export function getStudioVariant() { const v = load('variant'); return STUDIO_VARIANTS.some((x) => x.id === v) ? v : DEFAULTS.variant; }
+export function getAccent() { return root.dataset.accent || load('accent'); }
+export function getNumerals() { return root.dataset.numerals || load('numerals'); }
 
-export function setTheme(id) {
-    if (!THEMES.some(t => t.id === id)) id = THEMES[0].id;
-    document.documentElement.dataset.theme = id;
-    try { localStorage.setItem(STORAGE_KEY, id); } catch (_) { /* storage unavailable: theme still applies */ }
+function apply() {
+    const studio = getSkin() === 'studio';
+    root.dataset.theme = studio ? getStudioVariant() : getClassicTheme();
+    root.dataset.accent = load('accent');
+    root.dataset.numerals = load('numerals');
     refreshThemeColors();
-    listeners.forEach(fn => { try { fn(id); } catch (e) { console.error(e); } });
+    listeners.forEach((fn) => { try { fn(root.dataset.theme); } catch (e) { console.error(e); } });
 }
 
-/** Called after a theme switch so canvases / inline colours can repaint. */
+/** 'studio' or 'classic'. */
+export function setSkin(skin) {
+    skin = skin === 'classic' ? 'classic' : 'studio';
+    root.dataset.skin = skin;
+    save('skin', skin);
+    apply();
+}
+
+/** A Classic theme id switches to the Classic design with that theme; a Studio variant id to Studio. */
+export function setTheme(id) {
+    if (STUDIO_VARIANTS.some((v) => v.id === id)) { save('variant', id); setSkin('studio'); return; }
+    if (!THEMES.some((t) => t.id === id)) id = THEMES[0].id;
+    save('theme', id);
+    setSkin('classic');
+}
+export function setAccent(id) { if (ACCENTS.some((a) => a.id === id)) { save('accent', id); apply(); } }
+export function setNumerals(id) { if (NUMERALS.some((n) => n.id === id)) { save('numerals', id); apply(); } }
+
+/** Called after any design/theme change so canvases / inline colours can repaint. */
 export function onThemeChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }

@@ -10,7 +10,7 @@ def check(name, ok, detail=''):
     print(('PASS  ' if ok else 'FAIL  ') + name + (f'  {detail}' if detail else ''))
     if not ok: fails.append(name)
 
-with open_app(repo, viewport=(1500, 950)) as (pg, logs):
+with open_app(repo, viewport=(1500, 950), skin='classic') as (pg, logs):  # positions assume the Classic node sizes
     pg.evaluate("""() => {
         window.a = T.add('float_input', 80, 60); window.b = T.add('lfo', 420, 140); window.c = T.add('noise', 260, 420); window.d = T.add('output', 760, 300);
         window.sel = (...ns) => { const S = T.M.selectionManager; S.clearSelection(); ns.forEach(n => S.updateSelectionOnNodeClick(n.id, true)); };

@@ -29,28 +29,30 @@ export const MAX_SCALE = 3.0;
 // MONOKAI is kept as the name for compatibility; its keys map onto role-based tokens and the
 // object is updated IN PLACE by refreshThemeColors(), so code that reads MONOKAI.X at draw time
 // always gets the current theme.
+// Canvases are "screens": they read --screen-* tokens, which equal the surface tokens in the Classic design and
+// can differ in Studio (a light device body with black screens).
 const THEME_TOKENS = {
    VECTOR: ['--type-vector', '#fd971f'],
-   BG: ['--bg-deep', '#1e1f1a'],          // canvas/graph backgrounds; also text on coloured badges
-   FG: ['--text', '#f8f8f2'],
-   COMMENT: ['--text-dim', '#a59f85'],     // dim lines, ticks, secondary text
+   BG: ['--screen-bg', '#1e1f1a'],        // canvas/graph backgrounds; also text on coloured badges
+   FG: ['--screen-fg', '#f8f8f2'],
+   COMMENT: ['--screen-dim', '#a59f85'],   // dim lines, ticks, secondary text
    GREEN: ['--c-green', '#a6e22e'],
    PINK: ['--c-red', '#f92672'],
    BLUE: ['--c-blue', '#66d9ef'],
    ORANGE: ['--c-orange', '#fd971f'],
    YELLOW: ['--c-yellow', '#e6db74'],
    PURPLE: ['--c-purple', '#ae81ff'],
-   BG_DARKER: ['--bg-deep', '#1e1f1a'],
-   BG_LIGHTER: ['--control', '#44453d'],
-   BG_HIGHLIGHT: ['--bg-deep', '#1e1f1a'],
-   COMMENT_LIGHT: ['--border', '#57584f'],
+   BG_DARKER: ['--screen-bg', '#1e1f1a'],
+   BG_LIGHTER: ['--screen-line', '#44453d'],
+   BG_HIGHLIGHT: ['--screen-bg', '#1e1f1a'],
+   COMMENT_LIGHT: ['--screen-line', '#57584f'],
    BLUE_BRIGHT: ['--c-blue', '#66d9ef'],
    // Role names (preferred for new code)
-   TEXT: ['--text', '#f8f8f2'],
-   TEXT_DIM: ['--text-dim', '#a59f85'],
-   BORDER: ['--border', '#57584f'],
-   SURFACE: ['--surface', '#34352e'],
-   CONTROL: ['--control', '#44453d'],
+   TEXT: ['--screen-fg', '#f8f8f2'],
+   TEXT_DIM: ['--screen-dim', '#a59f85'],
+   BORDER: ['--screen-line', '#57584f'],
+   SURFACE: ['--screen-raise', '#34352e'],
+   CONTROL: ['--screen-line', '#44453d'],
    ACCENT: ['--accent', '#fd971f'],
    ON_ACCENT: ['--on-accent', '#1e1f1a'],
 };

@@ -145,18 +145,18 @@ export const output = defineNode({
         const d = node.internalElements.value;
         if (!d) return;
         const h = node.inputs[0];
-        if (!h || !engine.isInputWired(h)) { d.textContent = '—'; d.style.color = MONOKAI.TEXT_DIM; return; }
+        if (!h || !engine.isInputWired(h)) { d.textContent = '—'; d.style.color = MONOKAI.TEXT_DIM; d.dataset.kind = 'none'; return; }
         const vec = engine.getVector(node.id, 'vv');
         if (vec && vec.length > 1) { // a vector: show its items
             d.textContent = `[${vec.slice(0, 8).map((x) => fmt(x, 3)).join(', ')}${vec.length > 8 ? ', …' : ''}]`;
-            d.style.color = MONOKAI.VECTOR; d.classList.add('vector'); return;
+            d.style.color = MONOKAI.VECTOR; d.classList.add('vector'); d.dataset.kind = 'vector'; return;
         }
         d.classList.remove('vector');
         const v = out(node, 'v');
         const conn = window.appModules?.connectionManager?.connections.find((c) => c.toHandle === h.id);
         const src = conn && window.appModules?.nodeManager?.getNodeById(conn.fromNode)?.outputs.find((x) => x.id === conn.fromHandle);
-        if (src?.dataType === DATA_TYPE_BOOLEAN) { d.textContent = v >= 0.5 ? '1' : '0'; d.style.color = v >= 0.5 ? MONOKAI.GREEN : MONOKAI.PINK; }
-        else { d.textContent = fmt(v, 4); d.style.color = MONOKAI.PURPLE; }
+        if (src?.dataType === DATA_TYPE_BOOLEAN) { d.textContent = v >= 0.5 ? '1' : '0'; d.style.color = v >= 0.5 ? MONOKAI.GREEN : MONOKAI.PINK; d.dataset.kind = v >= 0.5 ? 'on' : 'off'; }
+        else { d.textContent = fmt(v, 4); d.style.color = MONOKAI.PURPLE; d.dataset.kind = 'number'; }
     },
 });
 
