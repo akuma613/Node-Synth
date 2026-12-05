@@ -457,3 +457,13 @@ html[data-skin="studio"] .gb-exit { border: none; background: var(--control); }
 html[data-skin="studio"] #handle-tooltip, html[data-skin="studio"] #group-toast { background: var(--screen-bg); color: var(--screen-fg); border: none; border-radius: 8px; font: 500 11px var(--font-mono); }
 html[data-skin="studio"] .align-guide { background: var(--accent); }
 html[data-skin="studio"] .node-resize-grip { opacity: 0.35; }
+
+/* Collapse toggle + collapsed nodes */
+html[data-skin="studio"] .node-title { padding-left: 30px; }
+html[data-skin="studio"] .node-collapse-btn { left: 8px; top: calc(50% + 5px); width: 16px; height: 16px; border-radius: 4px; }
+html[data-skin="studio"] .node.collapsed .node-title { padding-bottom: 0; }
+html[data-skin="studio"] .node.collapsed .node-main-content { padding: 8px 0 12px; }
+html[data-skin="studio"] .node.collapsed:not(.has-graphic) .node-main-content { padding: 4px 0 10px; }
+html[data-skin="studio"] .node.collapsed:not(.has-graphic) { min-width: 150px; }
+html[data-skin="studio"] #select-box { border-radius: 4px; border-width: 1.5px; }
+html[data-skin="studio"] .node.group-node .node-title { padding-left: 30px; }

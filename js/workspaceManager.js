@@ -76,9 +76,8 @@ function handleWorkspaceMouseDown(e) {
     if (e.target === workspaceContainer || e.target === connectionsSvg || e.target === workspace || e.target.classList.contains('sequencer-grid-container')) {
         if (e.target.classList.contains('sequencer-cell') || e.target.classList.contains('filter-graph-canvas') || e.target.closest('.node')) return;
 
-        if (!e.shiftKey) {
-            clearSelection();
-        }
+        if (e.shiftKey) { beginBoxSelect(e); e.preventDefault(); return; } // Shift+drag: box select (adds)
+        clearSelection();
         isPanning = true;
         workspaceContainer.classList.add('panning');
         document.body.classList.add('no-select');
@@ -130,12 +129,14 @@ function handleDocumentMouseMove(e) {
                     activeDragData.maxDy = Math.min(activeDragData.maxDy, workspace.offsetHeight - node.element.offsetHeight - node.y);
                 }
             });
-            // Zip ties whose wires all belong to the dragged nodes travel with them.
-            activeDragData.moveTies = zipTies.beginMove(zipTies.tiesFullyWithin(activeDragData.nodeIds));
+            // Zip ties whose wires all belong to the dragged nodes travel with them, and so do selected ties.
+            activeDragData.moveTies = zipTies.beginMove([...new Set([...zipTies.tiesFullyWithin(activeDragData.nodeIds), ...zipTies.getSelectedTieIds()])]);
             activeDragData.snap = beginDragSnap(activeDragData.nodeIds); // snap guides to other nodes
             document.body.classList.add('no-select');
         }
     }
+
+    if (boxSel) { updateBoxSelect(e); return; }
 
     if (activeDragData) {
         const dxScreen = e.clientX - dragStartCoords.mouseScreenX;
@@ -172,6 +173,7 @@ function handleDocumentMouseMove(e) {
 }
 
 function handleDocumentMouseUp(e) {
+    if (boxSel) { endBoxSelect(); return; }
     finaliseConnection(e.target);
 
     if (potentiallyDraggingNodeInstance) {
@@ -201,6 +203,39 @@ function handleDocumentMouseUp(e) {
 }
 
 const connMgr = () => window.appModules?.connectionManager;
+
+// ---------------------------------------------------------------------------
+// Box select: Shift+drag on empty space. Nodes the box touches and zip ties it touches join the selection;
+// dragging any selected node (or tie) then moves them all.
+// ---------------------------------------------------------------------------
+let boxSel = null;
+function beginBoxSelect(e) {
+    const rect = workspaceContainer.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.id = 'select-box';
+    workspaceContainer.appendChild(el);
+    const sm = window.appModules.selectionManager;
+    boxSel = { el, x0: e.clientX - rect.left, y0: e.clientY - rect.top, baseNodes: [...sm.selectedNodeIds], baseTies: zipTies.getSelectedTieIds() };
+    document.body.classList.add('no-select');
+    updateBoxSelect(e);
+}
+function updateBoxSelect(e) {
+    const rect = workspaceContainer.getBoundingClientRect();
+    const x1 = e.clientX - rect.left, y1 = e.clientY - rect.top;
+    const l = Math.min(boxSel.x0, x1), t = Math.min(boxSel.y0, y1), w = Math.abs(x1 - boxSel.x0), h = Math.abs(y1 - boxSel.y0);
+    Object.assign(boxSel.el.style, { left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` });
+    if (w < 3 && h < 3) return;
+    // workspace coordinates of the box
+    const wx0 = (l - translateX) / scale, wy0 = (t - translateY) / scale, wx1 = (l + w - translateX) / scale, wy1 = (t + h - translateY) / scale;
+    const hitNodes = getAllNodes().filter(n => n.x <= wx1 && n.x + n.element.offsetWidth >= wx0 && n.y <= wy1 && n.y + n.element.offsetHeight >= wy0).map(n => n.id);
+    window.appModules.selectionManager.setNodeSelection([...new Set([...boxSel.baseNodes, ...hitNodes])]);
+    zipTies.setTieSelection([...new Set([...boxSel.baseTies, ...zipTies.tiesInRect(wx0, wy0, wx1, wy1)])]);
+}
+function endBoxSelect() {
+    boxSel.el.remove();
+    boxSel = null;
+    document.body.classList.remove('no-select');
+}
 
 export function setPotentiallyDraggingNode(nodeInstance, event) {
     potentiallyDraggingNodeInstance = nodeInstance;

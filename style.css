@@ -489,6 +489,7 @@ body.no-select, body.no-select * { user-select: none !important; }
 }
 
 .node-title {
+    position: relative;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1145,7 +1146,7 @@ body.pill-dragging { cursor: ew-resize !important; }
 .node[data-category="group"] { --cat-color: var(--cat-group); }
 .node.group-node .node-title { position: relative; padding-right: 52px; padding-left: 26px; }
 .group-title-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
-.group-title-btn { width: 22px; height: 20px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--text-dim); font-size: 13px; line-height: 1; cursor: pointer; }
+.group-title-btn { pointer-events: auto; width: 22px; height: 20px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--text-dim); font-size: 13px; line-height: 1; cursor: pointer; }
 .group-title-btn:hover { background: var(--control-hover); color: var(--text); }
 .group-users { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
     font: 700 9px var(--font-ui); line-height: 14px; text-align: center; background: var(--cat-group); color: var(--bg-deep); }
@@ -1206,3 +1207,39 @@ body.editing-group #workspace-container { box-shadow: inset 0 0 0 2px color-mix(
 #group-toast { position: absolute; left: 50%; bottom: 120px; transform: translate(-50%, 8px); z-index: 70; padding: 7px 12px; border-radius: 8px; font: 12px var(--font-ui);
     background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s; }
 #group-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---- Collapsed nodes (Blender-style): title, graphics and wired ports only --------------------------- */
+.node-collapse-btn {
+    position: absolute; left: 6px; top: 50%; transform: translateY(-50%); z-index: 2;
+    width: 18px; height: 18px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--text-dim);
+    cursor: pointer; pointer-events: auto; opacity: 0.6; display: flex; align-items: center; justify-content: center;
+}
+.node-collapse-btn::before {
+    content: ""; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor;
+    transition: transform 0.15s ease;
+}
+.node:hover .node-collapse-btn { opacity: 1; }
+.node-collapse-btn:hover { background: var(--control-hover); color: var(--text); }
+.node.collapsed .node-collapse-btn::before { transform: rotate(-90deg); }
+.node.collapsed .node-main-content { gap: 4px; padding: 6px 0 8px; }
+.node.collapsed:not(.has-graphic) { min-width: 150px; }
+.node.collapsed:not(.has-graphic) .node-main-content { padding: 2px 0 4px; }
+/* controls go; a row that carries a wired port shrinks to a thin rail holding just the port */
+.node.collapsed .node-specific-content > :not(.cv-keep) { display: none; }
+.node.collapsed .node-specific-content > :not(.cv-keep):has(.handle.connected) { display: flex; height: 10px; min-height: 0; padding: 0; margin: 0; overflow: visible; }
+.node.collapsed .node-specific-content > :not(.cv-keep):has(.handle.connected) > :not(.handle):not(.pill-slider-wrapper),
+.node.collapsed .node-specific-content > :not(.cv-keep):has(.handle.connected) .pill-slider-wrapper:not(:has(.handle.connected)),
+.node.collapsed .node-specific-content > :not(.cv-keep):has(.handle.connected) .pill-slider { display: none; }
+.node.collapsed .node-specific-content > :not(.cv-keep) .pill-slider-wrapper:has(.handle.connected) { height: 10px; }
+.node.collapsed .node-specific-content > :not(.cv-keep) > .handle:not(.connected) { display: none; }
+.node.collapsed .node-specific-content { gap: 4px; }
+.node.collapsed .handle-wrapper:not(:has(> .handle.connected)) { display: none; }
+.node.collapsed .handle-wrapper { min-height: 0; height: 10px; padding: 0; }
+.node.collapsed .handle-wrapper .handle-label { display: none; }
+.node.collapsed .node-outputs-container:not(:has(.handle.connected)),
+.node.collapsed .node-inputs-container:not(:has(.handle.connected)) { display: none; }
+.node.collapsed .node-outputs-container, .node.collapsed .node-inputs-container { gap: 4px; }
+.node.collapsed .node-specific-content:not(:has(.cv-keep)):not(:has(.handle.connected)) { display: none; }
+
+/* Box select (Shift+drag on empty space) */
+#select-box { position: absolute; z-index: 40; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 2px; }

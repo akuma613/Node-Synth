@@ -92,7 +92,7 @@ with open_app(repo, viewport=(1500, 900)) as (pg, logs):
     check('panel: add and remove an output', r == 2 and r2 == 1, f'{r} -> {r2}')
     pg.click('#group-breadcrumbs .gb-crumb >> nth=0'); pg.wait_for_timeout(300)
     r = js(pg, """await T.settle(250); const gs = nm.nodes.filter(isGroup); const ds = allOf('output').sort((a, b) => a.y - b.y);
-        return { editing: G.isEditing(), titles: gs.map(g => g.titleEl.firstChild.textContent), pills: gs.map(g => Object.keys(g.internalElements.pills || {}).length), vals: ds.map(d => inVal(d)) };""")
+        return { editing: G.isEditing(), titles: gs.map(g => g.titleTextEl.textContent), pills: gs.map(g => Object.keys(g.internalElements.pills || {}).length), vals: ds.map(d => inVal(d)) };""")
     check('breadcrumb "Project" goes back; group nodes show the new name and sockets', not r['editing'] and r['titles'] == ['Scale+Offset', 'Scale+Offset'] and r['pills'] == [2, 2], json.dumps(r))
     check('the new Offset input (default 1, unwired) feeds the inside', r['vals'] == [16, 51], json.dumps(r['vals']))
 

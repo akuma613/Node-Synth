@@ -394,6 +394,7 @@ export function createCurveEditor(options) {
     resolveColors();
 
     const canvasContainer = document.createElement('div');
+    canvasContainer.className = 'curve-box';
     canvasContainer.style.width = width; canvasContainer.style.height = height;
     canvasContainer.style.marginTop = '8px'; canvasContainer.style.marginBottom = '5px';
     canvasContainer.style.position = 'relative';

@@ -37,6 +37,7 @@ export function updateSelectionOnNodeClick(nodeIdToUpdate, isToggleKey) {
     } else if (currentlySelected && selectedNodeIds.length > 1) {
         pendingSingleSelectId = nodeIdToUpdate;
     } else if (!currentlySelected) {
+        zipTies.clearTieSelection(); // a new plain selection: box-selected ties don't come along
         clearAllSelectionsExcept(nodeIdToUpdate);
         selectedNodeIds = [nodeIdToUpdate];
         node.element.classList.add('selected');
@@ -78,6 +79,13 @@ export function clearSelection() {
         if (node) node.element.classList.remove('selected');
     });
     selectedNodeIds = [];
+}
+
+/** Replace the node selection with these ids (box select). */
+export function setNodeSelection(ids) {
+    const want = new Set(ids);
+    getAllNodes().forEach(n => n.element.classList.toggle('selected', want.has(n.id)));
+    selectedNodeIds = getAllNodes().filter(n => want.has(n.id)).map(n => n.id);
 }
 
 export function getPrimarySelectedNode() {

@@ -178,6 +178,20 @@ export function tieRect(tie) {
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 export function moveTieBy(id, dx, dy) { const t = ties.get(id); if (t) { t.x += dx; t.y += dy; refreshTie(t); } }
+/** Replace the tie selection (box select). */
+export function setTieSelection(ids) {
+    selected.clear();
+    ids.forEach(id => { if (ties.has(id)) selected.add(id); });
+    ties.forEach(renderTie);
+}
+/** Ties whose strap touches a workspace rectangle. */
+export function tiesInRect(x0, y0, x1, y1) {
+    return [...ties.values()].filter(t => {
+        const r = tieRect(t);
+        return r.x0 <= x1 && r.x1 >= x0 && r.y0 <= y1 && r.y1 >= y0;
+    }).map(t => t.id);
+}
+
 export function clearTieSelection() {
     if (!selected.size) return;
     const ids = [...selected]; selected.clear();
@@ -301,7 +315,10 @@ function bindTieEvents(tie) {
         select(tie.id, toggle);
         if (toggle && !selected.has(tie.id)) return;
         const move = beginMove([...selected]);
-        const snap = window.appModules?.alignment?.beginTieDragSnap([...selected]);
+        // selected nodes travel with the ties (a box-selected part of the network moves as one)
+        const nm = window.appModules?.nodeManager;
+        const nodeStarts = (window.appModules?.selectionManager?.selectedNodeIds || []).map(id => nm?.getNodeById(id)).filter(Boolean).map(n => ({ id: n.id, x: n.x, y: n.y }));
+        const snap = nodeStarts.length ? null : window.appModules?.alignment?.beginTieDragSnap([...selected]);
         const sx = e.clientX, sy = e.clientY;
         let moved = false;
         document.body.classList.add('no-select');
@@ -311,6 +328,7 @@ function bindTieEvents(tie) {
             moved = true;
             const sn = snap ? window.appModules.alignment.snapDrag(snap, dx, dy, ev.altKey) : { dx, dy }; // align to nodes / other ties (Alt: free)
             move(sn.dx, sn.dy);
+            nodeStarts.forEach(s => nm.updateMovedNode(s.id, s.x + sn.dx, s.y + sn.dy));
         };
         const onUp = () => {
             document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);

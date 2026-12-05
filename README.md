@@ -225,6 +225,17 @@ Copy/paste (Ctrl/Cmd+C, V) keeps the wires between the copied nodes; wires to no
 are not copied.
 Hover a wire to highlight it, click to select it, Delete removes it. Dropping a wire on a connected input
 replaces the old wire (Mixer and effect inputs accept several, which are summed).
+**Box select:** Shift+drag on empty space draws a box. The nodes and zip ties it touches are added to the
+selection. Dragging any selected node, or a selected zip tie, moves everything selected together. A plain drag on
+empty space still pans, and a plain click clears the selection.
+
+**Collapse (like Blender's):** the ▾ button at the top left of a node collapses it to a compact form, and ▸ expands
+it again. With several nodes selected, the button collapses or expands them all. A collapsed node keeps its
+graphics (the filter/EQ curve, envelope, scope, wave icon, Value and Counter read-outs, keyboard, sequencer grid,
+plotter and cassette), and keeps the same width so they don't shrink. Controls, labels and unwired ports are
+hidden. Wired ports stay as thin rails on the edges, so every wire still lands on its port; hover one to see its
+name. Drop a wire anywhere on a collapsed node's body and it connects to a free port of the same type. A node with
+no graphics shrinks to its title. Collapsed state is saved with the project, groups and copy/paste.
 
 ## Deploying (cache-busting)
 `index.html` loads every module (including `js/nodes/` and the worklet) through an import map with content
@@ -253,4 +264,4 @@ The palette footer shows the build id so you can confirm which version a browser
   `transport_test` (wires, sync, sample-exact rewind, replay, edit invalidation, keys, reset, scale),
   `plot_test`, `seq_test`, `flow_test` (wireless, selector/router, wire replacement, self-feedback),
   `fuzz` (every control of every node while playing), `perf`, `zoom_test`, `zip_test`, `group_drag_test`,
-  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `groups_test` (make/edit/ungroup/nest, sockets, the Groups/ library), `width_test` (nodes keep their width as values change, 1x and 2x density), `design_test` (Studio/Classic switch and options), `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.
+  `theme_switch_test`, `vector_test`, `align_test`, `controls_test`, `groups_test` (make/edit/ungroup/nest, sockets, the Groups/ library), `width_test` (nodes keep their width as values change, 1x and 2x density), `design_test` (Studio/Classic switch and options), `collapse_select_test` (collapsing, box select, moving a selection), `projects_test` (uses the origin-private file system as the folder; also checks the starter patch). The harness loads `index.html?blank`, which skips the starter patch; `shot_engine . out [theme]` screenshots a demo patch.

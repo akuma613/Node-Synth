@@ -26,10 +26,22 @@ export class Node {
 
        this.titleEl = document.createElement('div');
        this.titleEl.className = 'node-title';
-       this.titleEl.textContent = typeof definition.title === 'function'
+       // collapse toggle (top left, like Blender's): hides controls, keeps graphics and wired ports
+       this.collapseBtn = document.createElement('button');
+       this.collapseBtn.type = 'button';
+       this.collapseBtn.className = 'node-collapse-btn';
+       this.collapseBtn.title = 'Collapse / expand (applies to every selected node)';
+       this.collapseBtn.setAttribute('aria-label', 'Collapse node');
+       this.collapseBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+       this.collapseBtn.addEventListener('click', (e) => { e.stopPropagation(); this.toggleCollapsedWithSelection(); });
+       this.titleTextEl = document.createElement('span');
+       this.titleTextEl.className = 'node-title-text';
+       this.titleTextEl.textContent = typeof definition.title === 'function'
            ? definition.title(sourceNodeData || definition.defaultState || {})
            : definition.title;
+       this.titleEl.append(this.collapseBtn, this.titleTextEl);
        this.element.appendChild(this.titleEl);
+       this.collapsed = false;
 
 
        this.mainContentEl = document.createElement('div');
@@ -127,8 +139,54 @@ export class Node {
        if (this.definition.onCreate) this.definition.onCreate(this, sourceNodeData);
        this.refreshDynamicHandles();
        this.updateDisplay();
+       if (sourceNodeData?.collapsed) this.setCollapsed(true, sourceNodeData.collapsedWidth);
    }
 
+   /**
+    * Collapsed: the node keeps its title, its graphics (screens, read-outs, keyboard, sequencer grid) and its wired
+    * ports; controls, labels and unwired ports are hidden. A node with graphics keeps its width so they don't shrink.
+    */
+   setCollapsed(on, width = null) {
+       on = !!on;
+       if (on === this.collapsed && !width) return;
+       this.collapsed = on;
+       const el = this.element;
+       if (on) {
+           const keep = Node.COLLAPSE_KEEP;
+           let graphic = false;
+           for (const child of this.nodeSpecificContentEl.children) {
+               const k = child.matches(keep) || !!child.querySelector(keep);
+               child.classList.toggle('cv-keep', k);
+               graphic = graphic || k;
+           }
+           el.classList.toggle('has-graphic', graphic);
+           if (graphic && !el.style.width) {
+               const w = width || (el.isConnected ? el.offsetWidth : 0);
+               if (w) { el.style.width = `${w}px`; this._collapseLockedWidth = true; }
+           }
+           this.collapsedWidth = graphic ? (parseFloat(el.style.width) || width || null) : null;
+       } else if (this._collapseLockedWidth) {
+           el.style.width = ''; this._collapseLockedWidth = false; this.collapsedWidth = null;
+       }
+       el.classList.toggle('collapsed', on);
+       this.collapseBtn.setAttribute('aria-label', on ? 'Expand node' : 'Collapse node');
+       const cm = window.appModules?.connectionManager;
+       cm?.updateConnectionsForNodeMovement(this.id);
+       requestAnimationFrame(() => cm?.updateConnectionsForNodeMovement(this.id));
+   }
+
+   /** The title button: toggles this node, and every other selected node to the same state. */
+   toggleCollapsedWithSelection() {
+       const target = !this.collapsed;
+       const sel = window.appModules?.selectionManager?.selectedNodeIds || [];
+       const nm = window.appModules?.nodeManager;
+       const nodes = sel.includes(this.id) && nm ? sel.map((id) => nm.getNodeById(id)).filter(Boolean) : [this];
+       nodes.forEach((n) => n.setCollapsed?.(target));
+   }
+
+
+   // What a collapsed node keeps showing (direct children of its content, or children containing one of these).
+   static COLLAPSE_KEEP = '.canvas-fill, .node-value, .counter-readout, .visual-keyboard, .seq-grid, .plotter-canvas, .curve-box, input.number-input, .color-swatch';
 
    // Helper to generate a consistent ID for handle circles created by buildUI
    static getDomHandleId(nodeId, type, handleNameOrIndex) {
@@ -281,7 +339,7 @@ export class Node {
        if (!changedKeys.length) return;
        for (const key of changedKeys) engine.paramChanged(this, key, this.state[key]);
        if (this.definition.onStateUpdate) this.definition.onStateUpdate(this, oldState, this.state);
-       if (typeof this.definition.title === 'function') this.titleEl.textContent = this.definition.title(this.state);
+       if (typeof this.definition.title === 'function') this.titleTextEl.textContent = this.definition.title(this.state);
        this.outputs.forEach(outHandle => {
            const handleDef = this.definition.handles?.outputs?.[outHandle.positionIndex];
            if (handleDef && typeof handleDef.dataType === 'function') {
@@ -341,6 +399,7 @@ export class Node {
            id: this.id, type: this.type, x: this.x, y: this.y,
            ...JSON.parse(JSON.stringify(this.state))
        };
+       if (this.collapsed) { data.collapsed = true; if (this.collapsedWidth) data.collapsedWidth = this.collapsedWidth; }
        return data;
    }
 }

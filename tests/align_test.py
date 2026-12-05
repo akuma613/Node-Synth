@@ -55,7 +55,7 @@ with open_app(repo, viewport=(1500, 950), skin='classic') as (pg, logs):  # posi
         const wx = (x) => (x - W.getTranslateX()) / s, wy = (y) => (y - W.getTranslateY()) / s;
         T.M.nodeManager.updateMovedNode(a.id, wx(100), wy(80)); T.M.nodeManager.updateMovedNode(b.id, wx(700), wy(80)); T.M.nodeManager.updateMovedNode(c.id, wx(1100), wy(80));
         T.M.nodeManager.updateMovedNode(d.id, a.x + 230, a.y + 330); })()""")
-    pos = pg.evaluate("(() => { const r = d.titleEl.getBoundingClientRect(); return { x: r.x + 20, y: r.y + 8 }; })()")
+    pos = pg.evaluate("(() => { const r = d.titleEl.getBoundingClientRect(); return { x: r.x + 44, y: r.y + 8 }; })()")
     scale = pg.evaluate("T.M.workspaceManager.getScale()")
     pg.mouse.move(pos['x'], pos['y']); pg.mouse.down()
     pg.mouse.move(pos['x'] - 120, pos['y'] + 3, steps=4); pg.mouse.move(pos['x'] - (230 - 4) * scale, pos['y'] + 6, steps=6)
@@ -63,7 +63,7 @@ with open_app(repo, viewport=(1500, 950), skin='classic') as (pg, logs):  # posi
     pg.mouse.up(); pg.wait_for_timeout(50)
     check('dragging near another node snaps its edge and shows a guide', mid['guides'] >= 1 and abs(mid['dx']) < 1e-6, json.dumps(mid))
     check('guides disappear on release', pg.evaluate("document.querySelectorAll('.align-guide').length") == 0)
-    pos = pg.evaluate("(() => { const r = d.titleEl.getBoundingClientRect(); return { x: r.x + 20, y: r.y + 8 }; })()")
+    pos = pg.evaluate("(() => { const r = d.titleEl.getBoundingClientRect(); return { x: r.x + 44, y: r.y + 8 }; })()")
     pg.keyboard.down('Alt'); pg.mouse.move(pos['x'], pos['y']); pg.mouse.down(); pg.mouse.move(pos['x'] + 40, pos['y'], steps=3); pg.mouse.move(pos['x'] + 3 * scale, pos['y'] + 50, steps=4)
     free = pg.evaluate("({ guides: document.querySelectorAll('.align-guide').length, dx: d.x - a.x })"); pg.mouse.up(); pg.keyboard.up('Alt')
     check('holding Alt drags freely (no snap)', free['guides'] == 0 and abs(free['dx'] - 3) < 0.6, json.dumps(free))

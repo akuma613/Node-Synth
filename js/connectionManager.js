@@ -86,6 +86,11 @@ export function finaliseConnection(targetElement) {
     }
     const fromH_obj = pendingConnection.fromHandle;
     pendingConnection = null; // Clear pending state immediately
+    const collapsedTarget = !targetElement?.classList?.contains('handle') && targetElement?.closest?.('.node.collapsed');
+    if (collapsedTarget) {
+        const h = portOnCollapsedNode(collapsedTarget, fromH_obj);
+        if (h) targetElement = h.element;
+    }
 
     if (targetElement?.classList.contains('handle')) {
         const toNodeId = targetElement.dataset.nodeId;
@@ -201,6 +206,22 @@ export function cancelPendingConnection() {
     pendingConnection = null;
 }
 
+/** Ports with a wire carry the class "connected" (collapsed nodes show only those). */
+function markConnected(h) {
+    if (!h?.element) return;
+    h.element.classList.toggle('connected', connections.some(c => c.fromHandle === h.id || c.toHandle === h.id));
+}
+
+/** A wire dropped on a collapsed node's body goes to its best free port: same type first, then any free one. */
+function portOnCollapsedNode(nodeEl, fromH) {
+    const node = findNodeById(nodeEl.id);
+    if (!node || node.id === fromH.nodeId) return null;
+    const pool = fromH.type === 'output' ? node.inputs : node.outputs;
+    const visible = pool.filter(h => h.element?.isConnected && h.key !== '__new__');
+    const free = visible.filter(h => fromH.type === 'input' || h.acceptsMultiple || !connections.some(c => c.toHandle === h.id));
+    return free.find(h => h.dataType === fromH.dataType) || free[0] || visible[0] || null;
+}
+
 function createConnection(outputHandleObj, inputHandleObj) {
     const connId = `conn-${outputHandleObj.id}-${inputHandleObj.id}`;
     let connectionDataType = outputHandleObj.dataType;
@@ -229,6 +250,7 @@ function createConnection(outputHandleObj, inputHandleObj) {
     connection.route = []; // zip ties this wire passes through, source -> target (see zipTies.js)
     if (connectionsSvg) { connectionsSvg.appendChild(connection.pathElement); connectionsSvg.appendChild(connection.hitElement); zipTies.bringToFront(); }
     connections.push(connection);
+    markConnected(outputHandleObj); markConnected(inputHandleObj);
 
     updateConnectionPath(connection);
     updateConnectionStyle(connection);
@@ -259,6 +281,11 @@ export function removeConnectionById(connId) {
         if (toHandleObj) { toHandleObj.value = undefined; toNodeInstance.updateHandleBooleanStyle?.(toHandleObj); }
 
         connections.splice(index, 1);
+        const fromHandleObj = findNodeById(conn.fromNode)?.outputs.find(h => h.id === conn.fromHandle);
+        markConnected(fromHandleObj); markConnected(toHandleObj);
+        if (findNodeById(conn.fromNode)?.collapsed || toNodeInstance?.collapsed) { // a collapsed node's port rail changed
+            requestAnimationFrame(() => { updateConnectionsForNodeMovement(conn.fromNode); updateConnectionsForNodeMovement(conn.toNode); });
+        }
         zipTies.onConnectionRemoved(connId);
         scheduleGraphSync();
     }
